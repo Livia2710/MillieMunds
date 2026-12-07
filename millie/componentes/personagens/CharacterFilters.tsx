@@ -1,5 +1,6 @@
+import { RANK_ICON_PATHS } from "@/lib/catalogs";
+import { PageCorner } from '@/componentes/ui/PageCorners'
 import type { Dispatch, SetStateAction, ReactNode } from "react";
-import Image from "next/image";
 import type { CategoryFilter, RankFilter, YearFilter } from "./CharactersGrid";
 
 type CharacterFiltersProps = {
@@ -38,15 +39,7 @@ const ranks: { label: string; value: RankFilter }[] = [
   { label: "Rank V", value: "V" },
 ];
 
-const rankCoatOfArms: Record<string, string> = {
-  S: "/assets/svgs/rank/S.svg",
-  A: "/assets/svgs/rank/A.svg",
-  B: "/assets/svgs/rank/B.svg",
-  C: "/assets/svgs/rank/C.svg",
-  D: "/assets/svgs/rank/D.svg",
-  E: "/assets/svgs/rank/E.svg",
-  V: "/assets/svgs/rank/V.svg",
-};
+const rankCoatOfArms = RANK_ICON_PATHS;
 
 const buttonBaseClass =
   "flex w-full items-center gap-2 border border-transparent px-0.5 py-1 text-left text-sm uppercase transition-all";
@@ -64,8 +57,8 @@ export default function CharacterFilters({
 
   return (
     <aside data-frame="simple" className={`relative isolate overflow-hidden border border-bege-medio/45 bg-[radial-gradient(ellipse_at_50%_0%,rgba(113,74,128,.18),transparent_48%),linear-gradient(155deg,#2b1c34,#1a0f22_60%,#130b19)] p-5 shadow-[0_0_24px_rgba(209,186,142,.06)] ${isMobile ? "w-full" : "h-fit md:sticky md:top-24"}`}>
-      <Image src="/assets/svgs/corner-left-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute left-0 top-0 h-14 w-14 opacity-55" />
-      <Image src="/assets/svgs/corner-right-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute right-0 top-0 h-14 w-14 opacity-55" />
+      <PageCorner position="top-left" className="h-14 w-14 opacity-55" />
+      <PageCorner position="top-right" className="h-14 w-14 opacity-55" />
       <div className="relative z-10 space-y-6">
       <FilterGroup title="Categoria" compact={isMobile}>
         {categories.map((item) => {

@@ -1,3 +1,4 @@
+import { PageCorner } from '@/componentes/ui/PageCorners'
 import Image from 'next/image'
 import type { GrimoireAffinity } from '@/lib/types/grimoire'
 import { AFFINITY_STAGES } from '@/lib/types/grimoire'
@@ -6,22 +7,22 @@ const ELEMENT_NAMES: Record<string, string> = { luz: 'Luz', vento: 'Vento', fogo
 const ELEMENT_COLORS: Record<string, string> = { luz: 'text-amber-200', vento: 'text-emerald-200', fogo: 'text-orange-200', trevas: 'text-fuchsia-200', terra: 'text-yellow-100', agua: 'text-cyan-200' }
 const ELEMENT_BAR_COLORS: Record<string, string> = { luz: 'bg-amber-300', vento: 'bg-emerald-300', fogo: 'bg-orange-400', trevas: 'bg-fuchsia-400', terra: 'bg-yellow-300', agua: 'bg-cyan-300' }
 const ELEMENT_ICONS: Record<string, string> = {
-  luz: '/assets/svgs/elemento/luz.svg',
-  vento: '/assets/svgs/elemento/vento.svg',
-  fogo: '/assets/svgs/elemento/fogo.svg',
-  trevas: '/assets/svgs/elemento/trevas.svg',
-  terra: '/assets/svgs/elemento/terra.svg',
-  agua: '/assets/svgs/elemento/agua.svg',
+  luz: '/assets/elemento/luz.png',
+  vento: '/assets/elemento/vento.png',
+  fogo: '/assets/elemento/fogo.png',
+  trevas: '/assets/elemento/trevas.png',
+  terra: '/assets/elemento/terra.png',
+  agua: '/assets/elemento/agua.png',
 }
 const normalizeElement = (element: string) => element.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
 
 export function AffinityPanel({ affinities }: { affinities: GrimoireAffinity[] }) {
   return <details open className="relative self-start overflow-hidden rounded-xl border border-bege-medio/30 bg-roxo-escuro/75 p-7 2xl:sticky 2xl:top-24">
     <summary className="relative z-10 mb-4 cursor-pointer list-none border-b border-bege-medio/25 pb-3 font-title text-xl">Afinidades</summary>
-    <Image src="/assets/svgs/corner-left-top.svg" alt="" aria-hidden width={100} height={100} className="pointer-events-none absolute left-0 top-0 z-0 h-14 w-14 opacity-80 md:h-19 md:w-19" />
-    <Image src="/assets/svgs/corner-right-top.svg" alt="" aria-hidden width={100} height={100} className="pointer-events-none absolute right-0 top-0 z-0 h-14 w-14 opacity-80 md:h-19 md:w-19" />
-    <Image src="/assets/svgs/corner-left-bottom.svg" alt="" aria-hidden width={100} height={100} className="pointer-events-none absolute bottom-0 left-0 z-0 h-14 w-14 opacity-80 md:h-19 md:w-19" />
-    <Image src="/assets/svgs/corner-right-bottom.svg" alt="" aria-hidden width={100} height={100} className="pointer-events-none absolute bottom-0 right-0 z-0 h-14 w-14 opacity-80 md:h-19 md:w-19" />
+    <PageCorner position="top-left" className="z-0 h-14 w-14 opacity-80 md:h-19 md:w-19" />
+    <PageCorner position="top-right" className="z-0 h-14 w-14 opacity-80 md:h-19 md:w-19" />
+    <PageCorner position="bottom-left" className="z-0 h-14 w-14 opacity-80 md:h-19 md:w-19" />
+    <PageCorner position="bottom-right" className="z-0 h-14 w-14 opacity-80 md:h-19 md:w-19" />
     {affinities.length === 0 ? <p className="relative z-10 text-sm text-bege-medio/75">Nenhuma afinidade registrada ainda.</p> : <ul className="relative z-10 space-y-3">
       {affinities.map(affinity => {
         const elementKey = normalizeElement(affinity.element)

@@ -1,7 +1,7 @@
 "use client";
 
+import { PageCorner } from '@/componentes/ui/PageCorners'
 import { useRef, useState } from "react"; 
-import Image from "next/image";
 import { getWorldPages, type World } from "@/lib/types/world";
 import { MundoBook, type MundoBookHandle } from "./MundoBook";
 import { MundoSummary } from "./MundoSummary";
@@ -43,37 +43,13 @@ export function MundoReader({ world, isMaster = false }: MundoReaderProps) {
 
   return (
     <section className="relative min-h-180 overflow-hidden rounded-[10px] bg-roxo-escuro px-6 py-10 text-bege-escuro shadow-header md:px-10 md:py-8">
-      <Image
-        src="/assets/svgs/corner-left-top.svg"
-        alt=""
-        width={100}
-        height={100}
-        className="pointer-events-none absolute left-0 top-0 h-19 w-19 md:h-25 md:w-25"
-      />
+      <PageCorner position="top-left" className="h-19 w-19 md:h-25 md:w-25" />
 
-      <Image
-        src="/assets/svgs/corner-right-top.svg"
-        alt=""
-        width={100}
-        height={100}
-        className="pointer-events-none absolute right-0 top-0 h-19 w-19 md:h-25 md:w-25"
-      />
+      <PageCorner position="top-right" className="h-19 w-19 md:h-25 md:w-25" />
 
-      <Image
-        src="/assets/svgs/corner-left-bottom.svg"
-        alt=""
-        width={100}
-        height={100}
-        className="pointer-events-none absolute bottom-0 left-0 h-19 w-19 md:h-25 md:w-25"
-      />
+      <PageCorner position="bottom-left" className="h-19 w-19 md:h-25 md:w-25" />
 
-      <Image
-        src="/assets/svgs/corner-right-bottom.svg"
-        alt=""
-        width={100}
-        height={100}
-        className="pointer-events-none absolute bottom-0 right-0 h-19 w-19 md:h-25 md:w-25"
-      />
+      <PageCorner position="bottom-right" className="h-19 w-19 md:h-25 md:w-25" />
 
       {isMaster && (
         <button

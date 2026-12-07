@@ -43,7 +43,7 @@ export default function TarotReadingModal({ isOpen, onClose, drawId, readingType
         const nova: CartaRevelada = {
           id: slug,
           name: MAJOR_ARCANA_LABELS[slug],
-          src: `/assets/images/cartas/arcano_maior/${slug}.png`,
+          src: `/assets/images/cartas/arcano_maior/${slug}.webp`,
           slug,
           flipped: false,
         }

@@ -87,7 +87,7 @@ export const ELEMENT_META: Record<CharacterElement, ElementMeta> = {
     bgClass: "bg-fogo",
     borderClass: "border-fogo",
     glowClass: "text-fogo-glow",
-    svgPath: "/assets/svgs/elemento/fogo.svg",
+    svgPath: "/assets/elemento/fogo.png",
   },
   agua: {
     element: "agua",
@@ -98,7 +98,7 @@ export const ELEMENT_META: Record<CharacterElement, ElementMeta> = {
     bgClass: "bg-agua",
     borderClass: "border-agua",
     glowClass: "text-agua-glow",
-    svgPath: "/assets/svgs/elemento/agua.svg",
+    svgPath: "/assets/elemento/agua.png",
   },
   terra: {
     element: "terra",
@@ -109,7 +109,7 @@ export const ELEMENT_META: Record<CharacterElement, ElementMeta> = {
     bgClass: "bg-terra",
     borderClass: "border-terra",
     glowClass: "text-terra-glow",
-    svgPath: "/assets/svgs/elemento/terra.svg",
+    svgPath: "/assets/elemento/terra.png",
   },
   vento: {
     element: "vento",
@@ -120,7 +120,7 @@ export const ELEMENT_META: Record<CharacterElement, ElementMeta> = {
     bgClass: "bg-vento",
     borderClass: "border-vento",
     glowClass: "text-vento-glow",
-    svgPath: "/assets/svgs/elemento/vento.svg",
+    svgPath: "/assets/elemento/vento.png",
   },
   luz: {
     element: "luz",
@@ -131,7 +131,7 @@ export const ELEMENT_META: Record<CharacterElement, ElementMeta> = {
     bgClass: "bg-luz",
     borderClass: "border-luz",
     glowClass: "text-luz-glow",
-    svgPath: "/assets/svgs/elemento/luz.svg",
+    svgPath: "/assets/elemento/luz.png",
   },
   trevas: {
     element: "trevas",
@@ -142,6 +142,6 @@ export const ELEMENT_META: Record<CharacterElement, ElementMeta> = {
     bgClass: "bg-trevas",
     borderClass: "border-trevas",
     glowClass: "text-trevas-glow",
-    svgPath: "/assets/svgs/elemento/trevas.svg",
+    svgPath: "/assets/elemento/trevas.png",
   },
 };

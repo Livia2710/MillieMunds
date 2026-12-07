@@ -1,3 +1,4 @@
+import PageCorners from '@/componentes/ui/PageCorners'
 "use client"
 
 /* eslint-disable @next/next/no-img-element */
@@ -36,21 +37,9 @@ function RaceInsignia({ element, rank, compact = false }: { element: string; ran
   const elementLabel = elementLabels[normalizedElement] ?? element
   const elementIcon = ['agua','fogo','terra','vento','luz','trevas'].includes(normalizedElement) ? normalizedElement : normalizedElement === 'escolha' ? 'vazio' : null
   return <span className={`flex items-center gap-3 ${compact ? 'text-[10px]' : 'text-xs'}`}>
-    <span className="inline-flex items-center gap-1.5 border border-bege-escuro/35 bg-black/15 px-2 py-1 uppercase tracking-wider text-bege-claro/85">{elementIcon && <img src={`/assets/svgs/elemento/${elementIcon}.svg`} alt="" className={`${compact ? 'h-5 w-5' : 'h-7 w-7'} object-contain`} />}<span>{elementLabel}</span></span>
-    <span className="inline-flex items-center gap-1.5 border border-bege-escuro/35 bg-black/15 px-2 py-1 uppercase tracking-wider text-bege-claro/85"><img src={`/assets/svgs/rank/${normalizedRank}.svg`} alt={`Brasão de Rank ${normalizedRank}`} className={`${compact ? 'h-6 w-5' : 'h-8 w-6'} object-contain`} /><span>Rank {normalizedRank}</span></span>
+    <span className="inline-flex items-center gap-1.5 border border-bege-escuro/35 bg-black/15 px-2 py-1 uppercase tracking-wider text-bege-claro/85">{elementIcon && <img src={`/assets/elemento/${elementIcon}.png`} alt="" className={`${compact ? 'h-5 w-5' : 'h-7 w-7'} object-contain`} />}<span>{elementLabel}</span></span>
+    <span className="inline-flex items-center gap-1.5 border border-bege-escuro/35 bg-black/15 px-2 py-1 uppercase tracking-wider text-bege-claro/85"><img src={`/assets/rank/${normalizedRank}.png`} alt={`Brasão de Rank ${normalizedRank}`} className={`${compact ? 'h-6 w-5' : 'h-8 w-6'} object-contain`} /><span>Rank {normalizedRank}</span></span>
   </span>
-}
-
-
-function PageCorners() {
-  return (
-    <>
-      <Image src="/assets/svgs/corner-left-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute left-0 top-0 z-30 h-14 w-14 opacity-80 md:h-20 md:w-20" />
-      <Image src="/assets/svgs/corner-right-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute right-0 top-0 z-30 h-14 w-14 opacity-80 md:h-20 md:w-20" />
-      <Image src="/assets/svgs/corner-left-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 left-0 z-30 h-14 w-14 opacity-80 md:h-20 md:w-20" />
-      <Image src="/assets/svgs/corner-right-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 right-0 z-30 h-14 w-14 opacity-80 md:h-20 md:w-20" />
-    </>
-  )
 }
 
 export default function AtlasClient({ data }: { data: Data }) {
@@ -113,7 +102,7 @@ export default function AtlasClient({ data }: { data: Data }) {
 
   return <main className="mx-auto min-h-[75vh] max-w-[1800px] px-3 pb-10 text-bege-claro md:px-5">
     <div className="relative isolate min-h-[78vh] overflow-hidden border border-bege-escuro/35 bg-[#100a16] shadow-[0_18px_80px_rgba(0,0,0,.42)]">
-      <PageCorners />
+      <PageCorners size="compact" layer="foreground" opacity="soft" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(102,75,126,0.18),transparent_58%)]" />
       <div aria-hidden className="atlas-star-pulse absolute inset-0 opacity-25" style={{ backgroundImage: 'radial-gradient(1px 1px at 18% 22%,#f0d89b 99%,transparent),radial-gradient(1px 1px at 76% 34%,#f0d89b 99%,transparent),radial-gradient(1.5px 1.5px at 56% 72%,#fff 99%,transparent),radial-gradient(1px 1px at 31% 81%,#fff 99%,transparent),radial-gradient(1px 1px at 88% 77%,#f0d89b 99%,transparent)' }} />
       <div className="relative z-10 grid min-h-[78vh] lg:grid-cols-[320px_minmax(0,1fr)]">

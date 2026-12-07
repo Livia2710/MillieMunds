@@ -23,7 +23,7 @@ function ElementIcon({ element, size = 18 }: { element: string; size?: number })
   const key = normalize(element)
   const icon = GRIMOIRE_ELEMENTS.includes(key as (typeof GRIMOIRE_ELEMENTS)[number]) ? key : ['escolha', 'vazio'].includes(key) ? 'vazio' : null
   return icon
-    ? <Image src={`/assets/svgs/elemento/${icon}.svg`} alt="" width={size} height={size} className="shrink-0 object-contain" />
+    ? <Image src={`/assets/elemento/${icon}.png`} alt="" width={size} height={size} className="shrink-0 object-contain" />
     : <Sparkles aria-hidden="true" size={size} className="shrink-0 text-bege-medio/60" />
 }
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { CHARACTER_CATEGORIES as CATEGORY_OPTIONS } from "@/lib/catalogs";
+
 import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
@@ -46,15 +48,7 @@ type Universe = {
   worlds: UniverseWorld[];
 };
 
-const CATEGORY_OPTIONS: {
-  value: CharacterCategory;
-  label: string;
-}[] = [
-  { value: "aluno", label: "Aluno" },
-  { value: "professor", label: "Professor" },
-  { value: "npc", label: "NPC" },
-  { value: "monstro", label: "Monstro" },
-];
+
 
 
 const ATTR_LABELS: Record<string, string> = {

@@ -1,5 +1,6 @@
 "use client";
 
+import { ELEMENT_ICON_PATHS, RANK_ICON_PATHS } from "@/lib/catalogs";
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -17,21 +18,9 @@ type CharacterCardProps = {
   number?: number;
 };
 
-const rankCoatOfArms: Record<string, string> = {
-  S: "/assets/svgs/rank/S.svg",
-  A: "/assets/svgs/rank/A.svg",
-  B: "/assets/svgs/rank/B.svg",
-  C: "/assets/svgs/rank/C.svg",
-  D: "/assets/svgs/rank/D.svg",
-  E: "/assets/svgs/rank/E.svg",
-  V: "/assets/svgs/rank/V.svg",
-};
+const rankCoatOfArms = RANK_ICON_PATHS;
 
-const elementIcons: Record<string, string> = {
-  luz: "/assets/svgs/elemento/luz.svg", vento: "/assets/svgs/elemento/vento.svg",
-  fogo: "/assets/svgs/elemento/fogo.svg", trevas: "/assets/svgs/elemento/trevas.svg",
-  terra: "/assets/svgs/elemento/terra.svg", agua: "/assets/svgs/elemento/agua.svg",
-};
+const elementIcons = ELEMENT_ICON_PATHS;
 
 function toRoman(value: number) {
   const numerals: [number, string][] = [[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]];

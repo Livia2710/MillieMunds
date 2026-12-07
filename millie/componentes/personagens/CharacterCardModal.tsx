@@ -7,12 +7,12 @@ import type { Character } from "@/lib/types/character"
 
 const rankLabel: Record<string, string> = { S: "Rank S", A: "Rank A", B: "Rank B", C: "Rank C", D: "Rank D", E: "Rank E", V: "Rank V" }
 const elementMeta: Record<string, { label: string; icon: string }> = {
-  fogo: { label: "Fogo", icon: "/assets/svgs/elemento/fogo.svg" },
-  agua: { label: "Água", icon: "/assets/svgs/elemento/agua.svg" },
-  terra: { label: "Terra", icon: "/assets/svgs/elemento/terra.svg" },
-  vento: { label: "Vento", icon: "/assets/svgs/elemento/vento.svg" },
-  luz: { label: "Luz", icon: "/assets/svgs/elemento/luz.svg" },
-  trevas: { label: "Trevas", icon: "/assets/svgs/elemento/trevas.svg" },
+  fogo: { label: "Fogo", icon: "/assets/elemento/fogo.png" },
+  agua: { label: "Água", icon: "/assets/elemento/agua.png" },
+  terra: { label: "Terra", icon: "/assets/elemento/terra.png" },
+  vento: { label: "Vento", icon: "/assets/elemento/vento.png" },
+  luz: { label: "Luz", icon: "/assets/elemento/luz.png" },
+  trevas: { label: "Trevas", icon: "/assets/elemento/trevas.png" },
 }
 const categoryLabel: Record<Character["category"], string> = {
   aluno: "Aluno",
@@ -56,7 +56,7 @@ export default function CharacterCardModal({ character, onClose }: { character: 
               <div><p className="text-[9px] uppercase tracking-widest text-bege-escuro/55">Elemento</p><p className="font-title text-sm uppercase text-bege-claro">{element?.label ?? character.element}</p></div>
             </div>
             <div className="flex items-center gap-3 border-b border-bege-escuro/20 pb-3">
-              <Image src={`/assets/svgs/rank/${character.rank}.svg`} alt="" width={34} height={34} />
+              <Image src={`/assets/rank/${character.rank}.png`} alt="" width={34} height={34} />
               <div><p className="text-[9px] uppercase tracking-widest text-bege-escuro/55">Rank</p><p className="font-title text-sm uppercase text-bege-claro">{rankLabel[character.rank] ?? character.rank}</p></div>
             </div>
             <Info label="Tipo" value={categoryLabel[character.category]} />

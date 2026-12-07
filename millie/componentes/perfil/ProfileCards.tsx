@@ -32,7 +32,7 @@ const BARALHO: Carta[] = NAIPES.flatMap((naipe) =>
   VALORES.map((valor) => ({
     id: `${valor}-${naipe}`,
     name: `${valor.charAt(0).toUpperCase() + valor.slice(1)} de ${naipe.charAt(0).toUpperCase() + naipe.slice(1)}`,
-    src: `/assets/images/cartas/arcano_menor/${valor}-${naipe}.png`,
+    src: `/assets/images/cartas/arcano_menor/${valor}-${naipe}.webp`,
     isEspecial: valor === 'valete' || valor === 'cavaleiro',
     tipo: valor === 'valete' ? 'VALETE' : valor === 'cavaleiro' ? 'CAVALEIRO' : null,
     peso: ['rei', 'rainha', 'cavaleiro', 'valete'].includes(valor) ? 3 : 10,

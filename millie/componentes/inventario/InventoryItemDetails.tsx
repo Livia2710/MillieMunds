@@ -1,3 +1,4 @@
+import { RARITY_ICON_PATHS } from "@/lib/catalogs";
 import Image from "next/image";
 import type { InventoryItem } from "@/lib/types/inventory";
 import { getEquipmentPrice, getEquipmentMaxDurability, getPotionPrice } from "@/lib/utils/equipment";
@@ -20,14 +21,7 @@ const equipmentTypeLabels: Record<string, string> = {
 };
 const equipmentSubtypeLabels: Record<string, string> = { corpo_a_corpo: 'Corpo a corpo', leve: 'Leve', distancia: 'À distância', foco_magico: 'Foco mágico', leve_armadura: 'Leve', media_armadura: 'Média', pesada_armadura: 'Pesada' };
 
-const rarityCrests: Record<string, string> = {
-  comum: "/assets/svgs/raridade/Comum.svg",
-  incomum: "/assets/svgs/raridade/Incomum.svg",
-  raro: "/assets/svgs/raridade/Raro.svg",
-  epico: "/assets/svgs/raridade/Epico.svg",
-  lendario: "/assets/svgs/raridade/Lendario.svg",
-  mitico: "/assets/svgs/raridade/Mitico.svg",
-};
+const rarityCrests = RARITY_ICON_PATHS;
 const categoryLabels: Record<string, string> = {
   equipamento: "Equipamento", consumivel: "Consumível", material: "Material",
   reliquia: "Artefato", livro: "Livro", outro: "Outro",

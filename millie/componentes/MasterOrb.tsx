@@ -1,17 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useCampaign } from "@/lib/contexts/CampaignContext";
 import {
   BookOpen, Boxes, Scroll,
   Sparkles, UserRoundPlus, WandSparkles, X,
 } from "lucide-react";
-import CriarMundoModal from "@/componentes/modais/CriarMundoModal";
-import CriarItemModal from "@/componentes/modais/CriarItemModal";
-import CriarPersonagemModal from "@/componentes/modais/CriarPersonagemModal";
-import CriarLivroModal from "@/componentes/modais/CriarLivroModal";
-import CriarHabilidadeModal from "@/componentes/modais/CriarHabilidadeModal";
-import GerenciarGrimorioModal from "@/componentes/modais/GerenciarGrimorioModal";
+const CriarMundoModal = dynamic(() => import("@/componentes/modais/CriarMundoModal"));
+const CriarItemModal = dynamic(() => import("@/componentes/modais/CriarItemModal"));
+const CriarPersonagemModal = dynamic(() => import("@/componentes/modais/CriarPersonagemModal"));
+const CriarLivroModal = dynamic(() => import("@/componentes/modais/CriarLivroModal"));
+const CriarHabilidadeModal = dynamic(() => import("@/componentes/modais/CriarHabilidadeModal"));
+const GerenciarGrimorioModal = dynamic(() => import("@/componentes/modais/GerenciarGrimorioModal"));
 
 type ModalKey =
   | "mundo"
@@ -90,12 +91,12 @@ export function MasterOrb() {
       </div>
 
       {/* Modais */}
-      <CriarMundoModal       isOpen={activeModal === "mundo"}        onClose={closeModal} />
-      <CriarPersonagemModal  isOpen={activeModal === "personagem"}   onClose={closeModal} />
-      <CriarItemModal   isOpen={activeModal === "item"}     onClose={closeModal} />
-      <CriarLivroModal       isOpen={activeModal === "livro"}        onClose={closeModal} />
-      <CriarHabilidadeModal  isOpen={activeModal === "habilidade"}   onClose={closeModal} />
-      <GerenciarGrimorioModal isOpen={activeModal === "grimorio"} onClose={closeModal} />
+      {activeModal === "mundo" && <CriarMundoModal isOpen onClose={closeModal} />}
+      {activeModal === "personagem" && <CriarPersonagemModal isOpen onClose={closeModal} />}
+      {activeModal === "item" && <CriarItemModal isOpen onClose={closeModal} />}
+      {activeModal === "livro" && <CriarLivroModal isOpen onClose={closeModal} />}
+      {activeModal === "habilidade" && <CriarHabilidadeModal isOpen onClose={closeModal} />}
+      {activeModal === "grimorio" && <GerenciarGrimorioModal isOpen onClose={closeModal} />}
     </>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { INVENTORY_RARITIES as RARITY_OPTIONS } from "@/lib/catalogs";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
@@ -17,11 +18,6 @@ import { useToast } from "@/componentes/ui/ToastProvider";
 type Props = { isOpen: boolean; onClose: () => void }
 type ChapterDraft = { title: string; content: string }
 
-const RARITY_OPTIONS: { value: InventoryRarity; label: string }[] = [
-  { value: "comum", label: "Comum" }, { value: "incomum", label: "Incomum" },
-  { value: "raro", label: "Raro" }, { value: "epico", label: "Épico" },
-  { value: "lendario", label: "Lendário" }, { value: "mitico", label: "Mítico" },
-]
 const COVER_TYPE_OPTIONS = [{ value: "color", label: "Cor sólida" }, { value: "image", label: "Imagem" }]
 const colorOptions = WORLD_COVER_COLORS.map((c) => ({ value: c.value, label: c.label }))
 

@@ -11,7 +11,7 @@ type Universe = { id: string; name: string; artworkUrl: string | null; kind: str
 type Section = 'worlds' | 'races' | 'skills'
 
 const elementNames: Record<string, string> = { agua: 'Água', fogo: 'Fogo', terra: 'Terra', vento: 'Vento', luz: 'Luz', trevas: 'Trevas', vazio: 'Vazio' }
-const elementPath = (element: string) => `/assets/svgs/elemento/${element.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}.svg`
+const elementPath = (element: string) => `/assets/elemento/${element.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}.png`
 
 function MiniElement({ element }: { element: string }) {
   const name = elementNames[element.toLowerCase()] ?? element
@@ -19,7 +19,7 @@ function MiniElement({ element }: { element: string }) {
 }
 
 function MiniRank({ rank }: { rank: string }) {
-  return <span className="inline-flex items-center gap-1 rounded border border-bege-escuro/25 bg-black/15 px-1.5 py-1 text-[9px] uppercase tracking-wide text-bege-claro/80"><img src={`/assets/svgs/rank/${rank.toUpperCase()}.svg`} alt="" className="h-5 w-4 object-contain"/>Rank {rank.toUpperCase()}</span>
+  return <span className="inline-flex items-center gap-1 rounded border border-bege-escuro/25 bg-black/15 px-1.5 py-1 text-[9px] uppercase tracking-wide text-bege-claro/80"><img src={`/assets/rank/${rank.toUpperCase()}.png`} alt="" className="h-5 w-4 object-contain"/>Rank {rank.toUpperCase()}</span>
 }
 
 export default function AtlasLibraryView({ section, universes, isMaster, onSelectWorld, onSelectRace, onEditWorld, onEditRace, initialWorldId }: {

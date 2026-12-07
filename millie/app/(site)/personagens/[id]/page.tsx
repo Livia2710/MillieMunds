@@ -1,5 +1,5 @@
+import PageCorners from '@/componentes/ui/PageCorners'
 import { notFound } from "next/navigation"
-import Image from "next/image"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { getCharacterById } from "@/app/actions/character"
@@ -56,16 +56,5 @@ export default async function CharacterDetailsPage({ params }: Props) {
       <PageCorners />
       <CharacterDetails character={character} canEditStory={canEditStory} />
     </div>
-  )
-}
-
-function PageCorners() {
-  return (
-    <>
-      <Image src="/assets/svgs/corner-left-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute left-0 top-0 h-19 w-19 md:h-25 md:w-25" />
-      <Image src="/assets/svgs/corner-right-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute right-0 top-0 h-19 w-19 md:h-25 md:w-25" />
-      <Image src="/assets/svgs/corner-left-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 left-0 h-19 w-19 md:h-25 md:w-25" />
-      <Image src="/assets/svgs/corner-right-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 right-0 h-19 w-19 md:h-25 md:w-25" />
-    </>
   )
 }

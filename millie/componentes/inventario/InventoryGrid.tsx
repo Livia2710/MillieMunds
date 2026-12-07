@@ -1,3 +1,4 @@
+import { PageCorner } from '@/componentes/ui/PageCorners'
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
@@ -122,10 +123,10 @@ export default function InventoryGrid({ items, isMaster, onAssign }: InventoryGr
       )}
 
       <section data-frame="simple" className="relative isolate flex min-h-screen min-w-0 flex-col justify-between overflow-hidden bg-[radial-gradient(ellipse_at_50%_0%,rgba(113,74,128,.12),transparent_42%),linear-gradient(155deg,#24162c,#190f20_68%,#130b19)] p-5 shadow-[0_0_24px_rgba(209,186,142,.05)] sm:p-7 md:py-7">
-        <Image src="/assets/svgs/corner-left-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute left-0 top-0 h-16 w-16 opacity-55" />
-        <Image src="/assets/svgs/corner-right-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute right-0 top-0 h-16 w-16 opacity-55" />
-        <Image src="/assets/svgs/corner-left-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 left-0 h-16 w-16 opacity-55" />
-        <Image src="/assets/svgs/corner-right-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 right-0 h-16 w-16 opacity-55" />
+        <PageCorner position="top-left" className="h-16 w-16 opacity-55" />
+        <PageCorner position="top-right" className="h-16 w-16 opacity-55" />
+        <PageCorner position="bottom-left" className="h-16 w-16 opacity-55" />
+        <PageCorner position="bottom-right" className="h-16 w-16 opacity-55" />
         <div className="relative z-10 flex min-h-[calc(100vh-7rem)] flex-col justify-between">
     <div>
   {/* Conteúdo do Cabeçalho principal */}

@@ -20,7 +20,7 @@ export default function OpenBook({ mode, pulsing, onSwitch, isEntering }: OpenBo
         className={`absolute inset-2 z-0 transition-opacity duration-700 ${isEntering ? "opacity-0" : "opacity-100"}`}
         style={{
           backgroundColor: "#f0e8d5",
-          backgroundImage: "url('/assets/images/paper.png')",
+          backgroundImage: "url('/assets/images/paper.webp')",
           backgroundSize: "cover",
           backgroundBlendMode: "multiply",
         }}

@@ -1,5 +1,6 @@
 "use client";
 
+import { ELEMENT_ICON_PATHS, RANK_ICON_PATHS } from "@/lib/catalogs";
 import { useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -14,24 +15,9 @@ type Props = {
   canEditStory?: boolean;
 };
 
-const rankCoatOfArms: Record<string, string> = {
-  S: "/assets/svgs/rank/S.svg",
-  A: "/assets/svgs/rank/A.svg",
-  B: "/assets/svgs/rank/B.svg",
-  C: "/assets/svgs/rank/C.svg",
-  D: "/assets/svgs/rank/D.svg",
-  E: "/assets/svgs/rank/E.svg",
-  V: "/assets/svgs/rank/V.svg",
-};
+const rankCoatOfArms = RANK_ICON_PATHS;
 
-const elementIcon: Record<string, string> = {
-  fogo: "/assets/svgs/elemento/fogo.svg",
-  agua: "/assets/svgs/elemento/agua.svg",
-  terra: "/assets/svgs/elemento/terra.svg",
-  vento: "/assets/svgs/elemento/vento.svg",
-  luz: "/assets/svgs/elemento/luz.svg",
-  trevas: "/assets/svgs/elemento/trevas.svg",
-};
+const elementIcon = ELEMENT_ICON_PATHS;
 
 const elementLabel: Record<string, string> = {
   fogo: "Fogo", agua: "Água", terra: "Terra",

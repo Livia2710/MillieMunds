@@ -1,3 +1,4 @@
+import { RARITY_ICON_PATHS } from "@/lib/catalogs";
 "use client";
 
 import { useState } from "react";
@@ -18,14 +19,7 @@ type InventoryCardProps = {
   onAssign?: (item: InventoryItem) => void;
 };
 
-const rarityCrests: Record<string, string> = {
-  comum: "/assets/svgs/raridade/Comum.svg",
-  incomum: "/assets/svgs/raridade/Incomum.svg",
-  raro: "/assets/svgs/raridade/Raro.svg",
-  epico: "/assets/svgs/raridade/Epico.svg",
-  lendario: "/assets/svgs/raridade/Lendario.svg",
-  mitico: "/assets/svgs/raridade/Mitico.svg",
-};
+const rarityCrests = RARITY_ICON_PATHS;
 
 export default function InventoryCard({ item, onAssign }: InventoryCardProps) {
   const { isMaster } = useCampaign();

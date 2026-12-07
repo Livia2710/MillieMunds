@@ -51,7 +51,7 @@ function drawValidCard(): CardResult {
     value,
     naipe,
     label,
-    imagePath: `/assets/images/cartas/arcano_menor/${label}-${naipe}.png`,
+    imagePath: `/assets/images/cartas/arcano_menor/${label}-${naipe}.webp`,
   }
 }
 

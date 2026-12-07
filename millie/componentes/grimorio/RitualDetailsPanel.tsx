@@ -1,3 +1,4 @@
+import { PageCorner } from '@/componentes/ui/PageCorners'
 'use client'
 
 import { useEffect } from 'react'
@@ -8,12 +9,12 @@ import { SigilArt } from './SigilArt'
 
 const ELEMENT_NAMES: Record<string, string> = { luz: 'Luz', vento: 'Vento', fogo: 'Fogo', trevas: 'Trevas', terra: 'Terra', agua: 'Água' }
 const ELEMENT_ICONS: Record<string, string> = {
-  luz: '/assets/svgs/elemento/luz.svg',
-  vento: '/assets/svgs/elemento/vento.svg',
-  fogo: '/assets/svgs/elemento/fogo.svg',
-  trevas: '/assets/svgs/elemento/trevas.svg',
-  terra: '/assets/svgs/elemento/terra.svg',
-  agua: '/assets/svgs/elemento/agua.svg',
+  luz: '/assets/elemento/luz.png',
+  vento: '/assets/elemento/vento.png',
+  fogo: '/assets/elemento/fogo.png',
+  trevas: '/assets/elemento/trevas.png',
+  terra: '/assets/elemento/terra.png',
+  agua: '/assets/elemento/agua.png',
 }
 const normalize = (value: string) => value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
 const fmt = (value: string | number | null | undefined) => value === null || value === undefined || value === '' ? 'Não definido' : String(value)
@@ -42,10 +43,10 @@ export function RitualDetailsPanel({ ritual, isMaster, affinities, activityEleme
   const progress = ritual?.domainXpMax ? Math.min(100, Math.max(0, ritual.masteryXp / ritual.domainXpMax * 100)) : 0
   const content = <aside data-frame="ornate" className={`relative isolate overflow-hidden rounded-xl border-[3px] border-double border-bege-medio/45 bg-[radial-gradient(ellipse_at_50%_36%,rgba(113,74,128,.23),transparent_45%),radial-gradient(circle_at_50%_52%,rgba(209,186,142,.07),transparent_64%),linear-gradient(155deg,#2b1c34,#1a0f22_55%,#130b19)] p-4 shadow-[0_0_24px_rgba(209,186,142,.08)] ${overlay ? 'max-h-[90vh] w-full max-w-lg overflow-y-auto shadow-2xl' : '2xl:sticky 2xl:top-24'}`}>
     <div aria-hidden="true" className="pointer-events-none absolute inset-2 z-0 border border-bege-medio/20" />
-    <Image src="/assets/svgs/corner-left-top.svg" alt="" aria-hidden width={100} height={100} className="pointer-events-none absolute left-0 top-0 z-0 h-14 w-14 opacity-70 md:h-17 md:w-17" />
-    <Image src="/assets/svgs/corner-right-top.svg" alt="" aria-hidden width={100} height={100} className="pointer-events-none absolute right-0 top-0 z-0 h-14 w-14 opacity-70 md:h-17 md:w-17" />
-    <Image src="/assets/svgs/corner-left-bottom.svg" alt="" aria-hidden width={100} height={100} className="pointer-events-none absolute bottom-0 left-0 z-0 h-14 w-14 opacity-70 md:h-17 md:w-17" />
-    <Image src="/assets/svgs/corner-right-bottom.svg" alt="" aria-hidden width={100} height={100} className="pointer-events-none absolute bottom-0 right-0 z-0 h-14 w-14 opacity-70 md:h-17 md:w-17" />
+    <PageCorner position="top-left" className="z-0 h-14 w-14 opacity-70 md:h-17 md:w-17" />
+    <PageCorner position="top-right" className="z-0 h-14 w-14 opacity-70 md:h-17 md:w-17" />
+    <PageCorner position="bottom-left" className="z-0 h-14 w-14 opacity-70 md:h-17 md:w-17" />
+    <PageCorner position="bottom-right" className="z-0 h-14 w-14 opacity-70 md:h-17 md:w-17" />
 
     {ritual ? <div className="relative z-10 space-y-4 px-2 py-2">
       <header className="relative pt-1 text-center">

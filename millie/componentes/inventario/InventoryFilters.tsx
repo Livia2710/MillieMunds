@@ -1,5 +1,6 @@
+import { RARITY_ICON_PATHS } from "@/lib/catalogs";
+import { PageCorner } from '@/componentes/ui/PageCorners'
 import type { Dispatch, SetStateAction, ReactNode } from "react";
-import Image from "next/image";
 import type {
   InventoryCategoryFilter,
   InventoryRarityFilter,
@@ -32,14 +33,7 @@ const rarities: { label: string; value: InventoryRarityFilter }[] = [
   { label: "Mítico", value: "mitico" },
 ];
 
-const rarityCrests: Record<string, string> = {
-  comum: "/assets/svgs/raridade/Comum.svg",
-  incomum: "/assets/svgs/raridade/Incomum.svg",
-  raro: "/assets/svgs/raridade/Raro.svg",
-  epico: "/assets/svgs/raridade/Epico.svg",
-  lendario: "/assets/svgs/raridade/Lendario.svg",
-  mitico: "/assets/svgs/raridade/Mitico.svg",
-};
+const rarityCrests = RARITY_ICON_PATHS;
 
 export default function InventoryFilters({
   category,
@@ -52,10 +46,10 @@ export default function InventoryFilters({
 
   return (
     <aside data-frame="simple" className={`relative isolate overflow-hidden bg-[radial-gradient(ellipse_at_50%_0%,rgba(113,74,128,.18),transparent_48%),linear-gradient(155deg,#2b1c34,#1a0f22_60%,#130b19)] p-5 shadow-[0_0_24px_rgba(209,186,142,.06)] ${isMobile ? "w-full" : "h-fit md:sticky md:top-24"}`}>
-      <Image src="/assets/svgs/corner-left-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute left-0 top-0 h-14 w-14 opacity-55" />
-      <Image src="/assets/svgs/corner-right-top.svg" alt="" width={100} height={100} className="pointer-events-none absolute right-0 top-0 h-14 w-14 opacity-55" />
-      <Image src="/assets/svgs/corner-left-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 left-0 h-14 w-14 opacity-55" />
-      <Image src="/assets/svgs/corner-right-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 right-0 h-14 w-14 opacity-55" />
+      <PageCorner position="top-left" className="h-14 w-14 opacity-55" />
+      <PageCorner position="top-right" className="h-14 w-14 opacity-55" />
+      <PageCorner position="bottom-left" className="h-14 w-14 opacity-55" />
+      <PageCorner position="bottom-right" className="h-14 w-14 opacity-55" />
       <div className="relative z-10">
       <FilterGroup title="Categoria" compact={isMobile}>
         {categories.map((item) => (
@@ -75,7 +69,7 @@ export default function InventoryFilters({
             selected={rarity === item.value}
             onClick={() => setRarity(rarity === item.value ? "todos" : item.value)}
             label={item.label}
-            icon={rarityCrests[item.value]}
+            icon={item.value === "todos" ? undefined : rarityCrests[item.value]}
           />
         ))}
       </FilterGroup>

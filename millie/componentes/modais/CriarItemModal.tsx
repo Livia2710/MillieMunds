@@ -1,5 +1,7 @@
 "use client";
 
+import { INVENTORY_RARITIES as RARITY_OPTIONS } from "@/lib/catalogs";
+import { CREATABLE_ITEM_CATEGORIES as CATEGORY_OPTIONS } from "@/lib/catalogs";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import MillieModal from "@/componentes/ui/MillieModal";
@@ -17,22 +19,10 @@ type Props = { isOpen: boolean; onClose: () => void };
 
 type ItemCategory = "equipamento" | "consumivel" | "material" | "reliquia";
 
-const CATEGORY_OPTIONS: { value: ItemCategory; label: string }[] = [
-  { value: "equipamento", label: "Equipamento" },
-  { value: "consumivel",  label: "Consumível"  },
-  { value: "material",    label: "Material"    },
-  { value: "reliquia",    label: "Artefato"    },
-];
+
 type EquipmentEffectDraft = { rule: EquipmentEffectRule; name: string; description: string };
 
-const RARITY_OPTIONS: { value: InventoryRarity; label: string }[] = [
-  { value: "comum",    label: "Comum"    },
-  { value: "incomum",  label: "Incomum"  },
-  { value: "raro",     label: "Raro"     },
-  { value: "epico",    label: "Épico"    },
-  { value: "lendario", label: "Lendário" },
-  { value: "mitico",   label: "Mítico"   },
-];
+
 
 // campos extras por categoria
 const FIELDS: Record<ItemCategory, { forgedBy: boolean; effect: boolean; origin: boolean }> = {

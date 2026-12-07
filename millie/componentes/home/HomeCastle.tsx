@@ -6,35 +6,35 @@ export function HomeCastle() {
     /* 1. Ajustado os paddings (px e py) para serem menores no mobile e originais no desktop com md: */
     <section className="relative min-h-140 overflow-hidden rounded-[10px] bg-roxo-escuro px-6 py-12 md:px-20 md:py-20 text-bege-claro shadow-header">
       <Image
-        src="/assets/svgs/corner-left-top.svg"
+        src="/assets/ornamentos/cantos/hierarquia-1.png"
         alt=""
-        width={100}
-        height={100}
-        className="pointer-events-none absolute left-0 top-0 w-19 h-19 md:w-25 md:h-25"
+        width={512}
+        height={512}
+        className="pointer-events-none absolute -left-1 -top-1 h-19 w-19 md:h-25 md:w-25"
       />
 
       <Image
-        src="/assets/svgs/corner-right-top.svg"
+        src="/assets/ornamentos/cantos/hierarquia-1.png"
         alt=""
-        width={100}
-        height={100}
-        className="pointer-events-none absolute right-0 top-0 w-19 h-19 md:w-25 md:h-25"
+        width={512}
+        height={512}
+        className="pointer-events-none absolute -right-1 -top-1 h-19 w-19 rotate-90 md:h-25 md:w-25"
       />
 
       <Image
-        src="/assets/svgs/corner-left-bottom.svg"
+        src="/assets/ornamentos/cantos/hierarquia-1.png"
         alt=""
-        width={100}
-        height={100}
-        className="pointer-events-none absolute bottom-0 left-0 w-19 h-19 md:w-25 md:h-25"
+        width={512}
+        height={512}
+        className="pointer-events-none absolute -bottom-1 -left-1 h-19 w-19 -rotate-90 md:h-25 md:w-25"
       />
 
       <Image
-        src="/assets/svgs/corner-right-bottom.svg"
+        src="/assets/ornamentos/cantos/hierarquia-1.png"
         alt=""
-        width={100}
-        height={100}
-        className="pointer-events-none absolute bottom-0 right-0 w-19 h-19 md:w-25 md:h-25"
+        width={512}
+        height={512}
+        className="pointer-events-none absolute -bottom-1 -right-1 h-19 w-19 rotate-180 md:h-25 md:w-25"
       />
 
       {/* 2. Grid inicia com 1 coluna no mobile e centraliza os textos; a partir de md: ativa as duas colunas e alinha à esquerda */}
@@ -72,7 +72,7 @@ export function HomeCastle() {
         {/* 5. Caixa do castelo recebe mt-8 para não ficar colada no texto no mobile */}
         <div className="relative flex justify-center overflow-hidden rounded-[10px] bg-roxo-escuro mt-8 md:mt-0">
           <Image
-            src="/assets/images/castelo.png"
+            src="/assets/images/castelo.webp"
             alt="Castelo da Escola Millie Munds"
             width={600}
             height={600}

@@ -46,19 +46,20 @@ export function Header() {
       <header className="relative z-50 h-[5.25rem] overflow-visible rounded-[10px] bg-roxo-escuro text-bege-escuro shadow-header">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-[10px]">
           <Image
-            src="/assets/svgs/header-left.svg"
-            alt=""
-            width={170}
-            height={70}
-            className="absolute left-0 top-0 w-19 h-19 md:w-25 md:h-25"
+            src="/assets/ornamentos/header/lateral.png"
+            alt="Ornamento lateral decorativo"
+            width={839}
+            height={1500}
+            className="absolute left-0 top-0 h-auto w-12 object-contain md:w-20"
           />
 
+
           <Image
-            src="/assets/svgs/header-right.svg"
+            src="/assets/ornamentos/header/lateral.png"
             alt=""
-            width={170}
-            height={70}
-            className="absolute right-0 top-0 w-19 h-19 md:w-25 md:h-25"
+            width={839}
+            height={1500}
+            className="absolute right-0 top-0 h-auto w-12 object-contain md:w-20"
           />
         </div>
 

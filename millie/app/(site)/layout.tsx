@@ -1,12 +1,22 @@
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
 import { Header } from "@/componentes/Header";
 import { MasterOrb } from "@/componentes/MasterOrb";
 import { CampaignOrb } from "@/componentes/CampaignOrb";
 
-export default function SiteLayout({
+export default async function SiteLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await auth();
+  const activeMasterMembership = session?.user?.id
+    ? await prisma.campaignMember.findFirst({
+        where: { userId: session.user.id, active: true, role: "MASTER" },
+        select: { id: true },
+      })
+    : null;
+
   return (
     <>
       <Header />
@@ -20,7 +30,7 @@ export default function SiteLayout({
           &copy; 2026 Escola dos Mil Mundos. Todos os direitos reservados a Lívia.
         </p>
       </footer>
-       <MasterOrb />
+       {activeMasterMembership && <MasterOrb />}
       <CampaignOrb />
 
     </>

@@ -1,7 +1,7 @@
+import { PageCorner } from '@/componentes/ui/PageCorners'
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
 import NoCampaign from '@/componentes/NoCampaign'
 import CriarCampanhaModal from '@/componentes/modais/CriarCampanhaModal'
 import EntrarCampanhaModal from '@/componentes/modais/EntrarCampanhaModal'
@@ -88,10 +88,10 @@ export default function HabilidadesPageClient({
 function PageShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative min-h-screen w-full bg-roxo-escuro shadow-header">
-      <Image src="/assets/svgs/corner-left-top.svg"     alt="" width={100} height={100} className="pointer-events-none absolute left-0  top-0    h-19 w-19 md:h-25 md:w-25 z-0" />
-      <Image src="/assets/svgs/corner-right-top.svg"    alt="" width={100} height={100} className="pointer-events-none absolute right-0 top-0    h-19 w-19 md:h-25 md:w-25 z-0" />
-      <Image src="/assets/svgs/corner-left-bottom.svg"  alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 left-0  h-19 w-19 md:h-25 md:w-25 z-0" />
-      <Image src="/assets/svgs/corner-right-bottom.svg" alt="" width={100} height={100} className="pointer-events-none absolute bottom-0 right-0 h-19 w-19 md:h-25 md:w-25 z-0" />
+      <PageCorner position="top-left" className="h-19 w-19 md:h-25 md:w-25 z-0" />
+      <PageCorner position="top-right" className="h-19 w-19 md:h-25 md:w-25 z-0" />
+      <PageCorner position="bottom-left" className="h-19 w-19 md:h-25 md:w-25 z-0" />
+      <PageCorner position="bottom-right" className="h-19 w-19 md:h-25 md:w-25 z-0" />
       <div className="relative z-10 max-w-5xl mx-auto px-6 py-10 pt-16 md:px-12 md:py-14">
         {children}
       </div>

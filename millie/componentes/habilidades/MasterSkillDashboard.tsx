@@ -1,3 +1,4 @@
+import { RANK_ICON_PATHS } from "@/lib/catalogs";
 "use client";
 
 import { useState, useMemo, useEffect, useCallback } from "react";
@@ -30,11 +31,7 @@ const CATEGORIES: { value: CharacterCategory | "todos"; label: string }[] = [
   { value: "monstro",   label: "Monstro" },
 ];
 
-const rankCoatOfArms: Record<string, string> = {
-  S: "/assets/svgs/rank/S.svg", A: "/assets/svgs/rank/A.svg", B: "/assets/svgs/rank/B.svg",
-  C: "/assets/svgs/rank/C.svg", D: "/assets/svgs/rank/D.svg", E: "/assets/svgs/rank/E.svg",
-  V: "/assets/svgs/rank/V.svg",
-};
+const rankCoatOfArms = RANK_ICON_PATHS;
 
 const UNKNOWN_ELEMENT_META: ElementMeta = {
   ...ELEMENT_META.terra,

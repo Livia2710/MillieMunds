@@ -1,5 +1,5 @@
-import PageCorners from '@/componentes/ui/PageCorners'
 "use client"
+import PageCorners from '@/componentes/ui/PageCorners'
 
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useState, useTransition } from 'react'

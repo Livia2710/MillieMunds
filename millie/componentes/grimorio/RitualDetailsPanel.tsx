@@ -1,5 +1,5 @@
-import { PageCorner } from '@/componentes/ui/PageCorners'
 'use client'
+import { PageCorner } from '@/componentes/ui/PageCorners'
 
 import { useEffect } from 'react'
 import Image from 'next/image'

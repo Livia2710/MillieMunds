@@ -1,5 +1,5 @@
-import PageCorners from '@/componentes/ui/PageCorners'
 'use client'
+import PageCorners from '@/componentes/ui/PageCorners'
 
 import { useState } from 'react'
 import { BookOpen, Dices } from 'lucide-react'

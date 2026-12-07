@@ -1,5 +1,5 @@
-import { PageCorner } from '@/componentes/ui/PageCorners'
 "use client";
+import { PageCorner } from '@/componentes/ui/PageCorners'
 
 import { useState, useTransition } from "react";
 import Link from "next/link";

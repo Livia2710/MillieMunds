@@ -1,5 +1,5 @@
-import { RARITY_ICON_PATHS } from "@/lib/catalogs";
 'use client';
+import { RARITY_ICON_PATHS } from "@/lib/catalogs";
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';

@@ -1,5 +1,5 @@
-import { PageCorner } from '@/componentes/ui/PageCorners'
 "use client";
+import { PageCorner } from '@/componentes/ui/PageCorners'
 
 import { useMemo, useState, useEffect } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";

@@ -1,5 +1,5 @@
-import { RANK_ICON_PATHS } from "@/lib/catalogs";
 "use client";
+import { RANK_ICON_PATHS } from "@/lib/catalogs";
 
 import { useState, useMemo, useEffect, useCallback } from "react";
 import Image from "next/image";

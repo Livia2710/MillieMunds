@@ -1,5 +1,5 @@
-import { PageCorner } from '@/componentes/ui/PageCorners'
 'use client'
+import { PageCorner } from '@/componentes/ui/PageCorners'
 
 import { useState } from 'react'
 import NoCampaign from '@/componentes/NoCampaign'

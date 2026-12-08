@@ -16,6 +16,7 @@ type SkillNodeProps = {
   characterLevel: number;
   birthRank: string;
   characterId: string;
+  isAdmin: boolean;
   onSkillChanged?: () => void;
 };
 
@@ -33,7 +34,7 @@ function usesRequired(birthRank: string, currentLevel: number): number {
   return table[currentLevel] ?? table[table.length - 1];
 }
 
-export function SkillNode({ skill, meta, characterLevel, birthRank, characterId, onSkillChanged }: SkillNodeProps) {
+export function SkillNode({ skill, meta, characterLevel, birthRank, characterId, isAdmin, onSkillChanged }: SkillNodeProps) {
   const toast = useToast();
   const { isMaster } = useCampaign();
   const router = useRouter();
@@ -52,7 +53,7 @@ export function SkillNode({ skill, meta, characterLevel, birthRank, characterId,
   const usePct      = isMaxed ? 100 : Math.min((uses / needed) * 100, 100);
 
   const canUse = !isLocked && !isMaxed;
-  const canManage = isMaster;
+  const canManage = skill.isInnate ? isAdmin : isMaster;
   const canOpen = !isLocked || canManage;
 
   // efeito já alcançado (nível atual) e o próximo, se existir

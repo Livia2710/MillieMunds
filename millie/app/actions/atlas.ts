@@ -2,7 +2,7 @@
 
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import { requireActiveMembership, requireUserId } from '@/lib/authorization'
+import { isAdminEmail, requireActiveMembership, requireAdmin, requireUserId } from '@/lib/authorization'
 import { oneOf, validatedText, validateImageUrl } from '@/lib/validation'
 import { revalidatePath } from 'next/cache'
 
@@ -13,12 +13,13 @@ const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'] as const
 
 export async function getAtlasData() {
   const session = await auth()
-  if (!session?.user?.id) return { isMaster: false, universes: [] }
+  if (!session?.user?.id) return { isMaster: false, isAdmin: false, universes: [] }
   const membership = await prisma.campaignMember.findFirst({
     where: { userId: session.user.id, active: true },
     select: { campaignId: true, role: true },
   })
   const isMaster = membership?.role === 'MASTER'
+  const isAdmin = isAdminEmail(session.user.email)
   const [universes, discoveries] = await Promise.all([
     prisma.universe.findMany({
       include: { worlds: { orderBy: { name: 'asc' }, include: { races: { orderBy: { name: 'asc' }, include: { skills: { orderBy: { name: 'asc' } } } } } } },
@@ -28,7 +29,7 @@ export async function getAtlasData() {
   ])
   const discovered = new Set(discoveries.map((entry) => `${entry.entityType}:${entry.entityId}`))
   const visible = (type: string, entry: { id: string; visibility: string }) =>
-    isMaster || entry.visibility === 'PUBLIC' || (entry.visibility === 'DISCOVERED' && discovered.has(`${type}:${entry.id}`))
+    isAdmin || (entry.visibility !== 'MASTER_ONLY' && (entry.visibility === 'PUBLIC' || (entry.visibility === 'DISCOVERED' && discovered.has(`${type}:${entry.id}`))))
 
   const safeUniverses = universes.filter((universe) => visible('universe', universe)).map((universe) => ({
     ...universe,
@@ -37,12 +38,12 @@ export async function getAtlasData() {
       ...world,
       races: world.races.filter((race) => visible('race', race)).map((race) => ({
         ...race,
-        masterNotes: isMaster ? race.masterNotes : '',
+        masterNotes: isAdmin ? race.masterNotes : '',
         skills: race.skills.filter((skill) => visible('skill', skill)),
       })),
     })),
   }))
-  return { isMaster, universes: safeUniverses }
+  return { isMaster, isAdmin, universes: safeUniverses }
 }
 
 async function activeMaster() {
@@ -68,7 +69,7 @@ function atlasElement(value: unknown) {
 export async function createAtlasUniverse(data: {
   name: string; description: string; artStyle: string; artworkUrl?: string; kind: string; visibility: string
 }) {
-  await activeMaster()
+  await requireAdmin()
   const name = validatedText(data.name, 'Nome do universo', { min: 2, max: 120 })
   const description = validatedText(data.description ?? '', 'Descrição', { max: 5_000, trim: false })
   const artStyle = validatedText(data.artStyle ?? '', 'Estilo artístico', { max: 240 })
@@ -83,7 +84,7 @@ export async function createAtlasUniverse(data: {
 export async function updateAtlasUniverse(universeId: string, data: {
   name: string; description: string; artStyle: string; artworkUrl?: string; kind: string; visibility: string
 }) {
-  await activeMaster()
+  await requireAdmin()
   const id = validatedText(universeId, 'Universo', { min: 1, max: 100 })
   const exists = await prisma.universe.findUnique({ where: { id }, select: { id: true } })
   if (!exists) throw new Error('Universo não encontrado')
@@ -99,7 +100,7 @@ export async function updateAtlasUniverse(universeId: string, data: {
 }
 
 export async function createAtlasWorld(data: { universeId: string; name: string; description: string; imageUrl?: string; visibility: string }) {
-  await activeMaster()
+  await requireAdmin()
   const universeId = validatedText(data.universeId, 'Universo', { min: 1, max: 100 })
   if (!await prisma.universe.findUnique({ where: { id: universeId }, select: { id: true } })) throw new Error('Universo não encontrado')
   const world = await prisma.universeWorld.create({ data: {
@@ -114,7 +115,7 @@ export async function createAtlasWorld(data: { universeId: string; name: string;
 }
 
 export async function updateAtlasWorld(worldId: string, data: { name: string; description: string; imageUrl?: string; visibility: string }) {
-  await activeMaster()
+  await requireAdmin()
   const id = validatedText(worldId, 'Mundo', { min: 1, max: 100 })
   await prisma.universeWorld.update({ where: { id }, data: {
     name: validatedText(data.name, 'Nome do mundo', { min: 2, max: 120 }),
@@ -129,7 +130,7 @@ export async function createAtlasRace(data: {
   universeWorldId: string; name: string; element: string; baseRank: string; description: string; image?: string;
   appearance: string; biology: string; culture: string; masterNotes: string; visibility: string; canAscend: boolean; canCorrupt: boolean
 }) {
-  await activeMaster()
+  await requireAdmin()
   const universeWorldId = validatedText(data.universeWorldId, 'Mundo', { min: 1, max: 100 })
   if (!await prisma.universeWorld.findUnique({ where: { id: universeWorldId }, select: { id: true } })) throw new Error('Mundo não encontrado')
   const race = await prisma.race.create({ data: {
@@ -154,7 +155,7 @@ export async function updateAtlasRace(raceId: string, data: {
   name: string; element: string; baseRank: string; description: string; image?: string;
   appearance: string; biology: string; culture: string; masterNotes: string; visibility: string; canAscend: boolean; canCorrupt: boolean
 }) {
-  await activeMaster()
+  await requireAdmin()
   const id = validatedText(raceId, 'Raça', { min: 1, max: 100 })
   await prisma.race.update({ where: { id }, data: {
     name: validatedText(data.name, 'Nome da raça', { min: 2, max: 120 }),

@@ -1,6 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
+import { isAdminEmail, requireAdmin } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { calcCurrentRank } from '@/lib/utils/rank'
 import { GRIMOIRE_ELEMENTS, type GrimoireData } from '@/lib/types/grimoire'
@@ -119,10 +120,34 @@ function effectiveRitual<T extends { overrides: Prisma.JsonValue | null }>(ritua
 }
 
 async function buildGrimoireData(characterId?: string): Promise<GrimoireData> {
+  const session = await auth()
+  const isAdmin = isAdminEmail(session?.user?.email)
   const membership = await getMembership()
   const catalogCount = await prisma.ritualCatalogEntry.count()
   if (!membership) {
-    return { hasCampaign: false, isMaster: false, campaignId: null, characters: [], character: null, catalogCount, elementOptions: Object.values(ELEMENT_LABELS), catalog: [], config: emptyConfig() }
+    const [configRow, catalogRows] = isAdmin ? await Promise.all([
+      prisma.grimoireConfig.findUnique({ where: { id: 'default' } }),
+      prisma.ritualCatalogEntry.findMany({
+        orderBy: { catalogOrder: 'asc' },
+        select: { id: true, catalogOrder: true, degree: true, sourceRow: true, sourceIdOrPair: true, elementText: true, elements: true, categoryOrVariant: true, anchor: true, anchorVariant: true, secondary: true, secondaryVariant: true, name: true, effect: true, pmBase: true, difficulty: true, difficultyModifier: true, affinityXpModifier: true, domainXpMax: true, grade4ResultElement: true, sigilForm: true, overrides: true },
+      }),
+    ]) : [null, []]
+    const config = configRow ? {
+      stageTransitionRule: configRow.stageTransitionRule,
+      affinitySuccessXpByDegree: jsonRecord<Record<string, number>>(configRow.affinitySuccessXpByDegree),
+      affinityPracticeXpByDegree: jsonRecord<Record<string, number>>(configRow.affinityPracticeXpByDegree),
+      affinityStudyXpByDegree: configRow.affinityStudyXpByDegree ? jsonRecord<Record<string, number>>(configRow.affinityStudyXpByDegree) : null,
+      domainSuccessXpByRitual: jsonRecord<Record<string, number>>(configRow.domainSuccessXpByRitual),
+      domainPracticeXpByRitual: jsonRecord<Record<string, number>>(configRow.domainPracticeXpByRitual),
+      difficultyModifiers: configRow.difficultyModifiers ? jsonRecord<Record<string, number>>(configRow.difficultyModifiers) : null,
+      repetitionDiminishingRule: configRow.repetitionDiminishingRule ? jsonRecord<Record<string, number>>(configRow.repetitionDiminishingRule) : null,
+    } : emptyConfig()
+    const catalog = catalogRows.map(item => effectiveRitual(item) as unknown as GrimoireData['catalog'][number])
+    const elementOptions = [...new Set([
+      ...Object.values(ELEMENT_LABELS),
+      ...catalogRows.filter(item => item.degree === 4 && item.grade4ResultElement).map(item => item.grade4ResultElement!),
+    ])]
+    return { hasCampaign: false, isMaster: false, isAdmin, campaignId: null, characters: [], character: null, catalogCount, elementOptions, catalog, config }
   }
 
   const isMaster = membership.role === 'MASTER'
@@ -158,10 +183,10 @@ async function buildGrimoireData(characterId?: string): Promise<GrimoireData> {
     ...Object.values(ELEMENT_LABELS),
     ...catalogLite.filter(item => item.degree === 4 && item.grade4ResultElement).map(item => item.grade4ResultElement!),
   ])]
-  const catalog = isMaster ? catalogLite.map(item => effectiveRitual(item) as unknown as GrimoireData['catalog'][number]) : []
+  const catalog = (isAdmin || isMaster) ? catalogLite.map(item => effectiveRitual(item) as unknown as GrimoireData['catalog'][number]) : []
 
   if (!readable) {
-    return { hasCampaign: true, isMaster, campaignId: membership.campaignId, characters: characterOptions, character: null, catalogCount, elementOptions, catalog, config }
+    return { hasCampaign: true, isMaster, isAdmin, campaignId: membership.campaignId, characters: characterOptions, character: null, catalogCount, elementOptions, catalog, config }
   }
   await syncNaturalAffinity(readable.character)
 
@@ -179,6 +204,7 @@ async function buildGrimoireData(characterId?: string): Promise<GrimoireData> {
   return {
     hasCampaign: true,
     isMaster,
+    isAdmin,
     campaignId: membership.campaignId,
     characters: characterOptions,
     catalogCount,
@@ -318,8 +344,8 @@ export async function removeCharacterElementAffinity(characterId: string, elemen
 export async function updateRitualCatalogEntry(ritualId: string, input: {
   name: string; effect: string; pmBase: string; difficulty: string; difficultyModifier: string; affinityXpModifier: string; domainXpMax: number | null
 }) {
+  const actorUserId = await requireAdmin()
   const membership = await getMembership()
-  if (!membership || membership.role !== 'MASTER') throw new Error('Apenas o Mestre pode administrar o catálogo.')
   const ritual = await prisma.ritualCatalogEntry.findUnique({ where: { id: ritualId } })
   if (!ritual) throw new Error('Ritual não encontrado no catálogo.')
   if (!Number.isSafeInteger(input.domainXpMax) && input.domainXpMax !== null) throw new Error('Limite de Domínio inválido.')
@@ -340,7 +366,7 @@ export async function updateRitualCatalogEntry(ritualId: string, input: {
   const overrides = { ...existing, ...patch }
   await prisma.$transaction(async tx => {
     await tx.ritualCatalogEntry.update({ where: { id: ritualId }, data: { overrides: overrides as Prisma.InputJsonValue } })
-    await tx.grimoireAuditEntry.create({ data: { campaignId: membership.campaignId, characterId: null, actorUserId: membership.userId, operation: 'CATALOG_EDIT', targetId: ritualId, details: patch as Prisma.InputJsonValue } })
+    if (membership) await tx.grimoireAuditEntry.create({ data: { campaignId: membership.campaignId, characterId: null, actorUserId, operation: 'CATALOG_EDIT', targetId: ritualId, details: patch as Prisma.InputJsonValue } })
   })
   revalidatePath('/grimorio')
 }
@@ -355,8 +381,8 @@ export async function updateGrimoireConfig(input: {
   difficultyModifiers: Record<string, number> | null
   repetitionDiminishingRule: Record<string, number> | null
 }) {
+  const actorUserId = await requireAdmin()
   const membership = await getMembership()
-  if (!membership || membership.role !== 'MASTER') throw new Error('Apenas o Mestre pode editar a configuração do Grimório.')
   const validateXpMap = (label: string, values: Record<string, number> | null) => {
     if (values === null) return
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.values(values).some(value => !Number.isSafeInteger(value) || value < 0)) {
@@ -403,8 +429,8 @@ export async function updateGrimoireConfig(input: {
       repetitionDiminishingRule: input.repetitionDiminishingRule ? json(input.repetitionDiminishingRule) : Prisma.JsonNull,
     },
     })
-    await tx.grimoireAuditEntry.create({
-      data: { campaignId: membership.campaignId, characterId: null, actorUserId: membership.userId, operation: 'CONFIG_EDIT', targetId: 'default', details: json(input) },
+    if (membership) await tx.grimoireAuditEntry.create({
+      data: { campaignId: membership.campaignId, characterId: null, actorUserId, operation: 'CONFIG_EDIT', targetId: 'default', details: json(input) },
     })
   })
   revalidatePath('/grimorio')

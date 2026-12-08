@@ -61,6 +61,7 @@ export type GrimoireCatalogItem = Omit<GrimoireRitual, "masteryXp" | "learnedAt"
 export type GrimoireData = {
   hasCampaign: boolean
   isMaster: boolean
+  isAdmin: boolean
   campaignId: string | null
   characters: { id: string; name: string; race: string; rank: string; category: string; element: string }[]
   character: GrimoireCharacter | null

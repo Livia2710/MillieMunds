@@ -51,9 +51,10 @@ function getElementMeta(element: string): ElementMeta {
 
 type MasterSkillDashboardProps = {
   characters: ProfileCharacter[];
+  isAdmin: boolean;
 };
 
-export default function MasterSkillDashboard({ characters }: MasterSkillDashboardProps) {
+export default function MasterSkillDashboard({ characters, isAdmin }: MasterSkillDashboardProps) {
   const [activeTab, setActiveTab]         = useState<Tab>("jogadores");
   const [selectedChar, setSelectedChar]   = useState<ProfileCharacter | null>(null);
   const [tree, setTree]                   = useState<RaceSkillTree | null>(null);
@@ -165,6 +166,7 @@ useEffect(() => {
             characterLevel={selectedChar.level}
             birthRank={selectedChar.birthRank}
             characterId={selectedChar.id}
+            isAdmin={isAdmin}
             visible={true}
             onSkillChanged={fetchTree}
           />

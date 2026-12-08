@@ -7,6 +7,23 @@ export async function requireUserId() {
   return session.user.id
 }
 
+export function isAdminEmail(email: string | null | undefined) {
+  if (!email) return false
+  const adminEmails = new Set(
+    (process.env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((value) => value.trim().toLocaleLowerCase('en-US'))
+      .filter(Boolean),
+  )
+  return adminEmails.has(email.trim().toLocaleLowerCase('en-US'))
+}
+
+export async function requireAdmin() {
+  const session = await auth()
+  if (!session?.user?.id || !isAdminEmail(session.user.email)) throw new Error('Apenas administradores podem alterar os dados globais.')
+  return session.user.id
+}
+
 export async function requireActiveMembership(userId: string, role?: 'MASTER' | 'PLAYER') {
   const membership = await prisma.campaignMember.findFirst({
     where: { userId, active: true, ...(role ? { role } : {}) },

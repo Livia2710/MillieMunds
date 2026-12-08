@@ -3,11 +3,12 @@ import type { GrimoireData } from '@/lib/types/grimoire'
 
 type CharacterOption = GrimoireData['characters'][number]
 
-export function GrimoireHeader({ character, characters, characterId, isMaster, onCharacterChange, onToggleAdmin }: {
+export function GrimoireHeader({ character, characters, characterId, isMaster, canAdmin, onCharacterChange, onToggleAdmin }: {
   character: GrimoireData['character']
   characters: CharacterOption[]
   characterId: string
   isMaster: boolean
+  canAdmin: boolean
   onCharacterChange: (id: string) => void
   onToggleAdmin: () => void
 }) {
@@ -19,7 +20,7 @@ export function GrimoireHeader({ character, characters, characterId, isMaster, o
     <div className="mt-5 flex flex-wrap items-center gap-3">
       {isMaster && <label className="flex flex-wrap items-center gap-2 text-xs text-bege-medio"><span>Personagem</span><select aria-label="Personagem" value={characterId} onChange={event => onCharacterChange(event.target.value)} className="rounded border border-bege-medio/30 bg-roxo-escuro px-3 py-2 text-sm text-bege-claro">{characters.map(item => <option key={item.id} value={item.id}>{item.name} · {item.race} · Rank {item.rank}</option>)}</select></label>}
       {character && !isMaster && <span className="text-sm text-bege-medio">{character.name} · {character.race} · Rank {character.rank}</span>}
-      {isMaster && character && <button type="button" onClick={onToggleAdmin} className="ml-auto flex items-center gap-2 rounded border border-bege-medio/40 px-3 py-2 text-xs hover:bg-bege-medio/10"><Crown size={15}/> Administração</button>}
+      {canAdmin && <button type="button" onClick={onToggleAdmin} className="ml-auto flex items-center gap-2 rounded border border-bege-medio/40 px-3 py-2 text-xs hover:bg-bege-medio/10"><Crown size={15}/> Administração</button>}
     </div>
   </section>
 }

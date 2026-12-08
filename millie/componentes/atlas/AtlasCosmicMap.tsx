@@ -8,9 +8,9 @@ type Universe = { id: string; name: string; artworkUrl: string | null; kind: str
 const accents = ['#c9a4ff', '#91d9ff', '#edb1d3', '#8fe0c3', '#f0c27b', '#b8a8ff']
 const accentFor = (id: string) => accents[[...id].reduce((total, character) => total + character.charCodeAt(0), 0) % accents.length]
 
-export default function AtlasCosmicMap({ universes, isMaster, originUniverseId, onSelectUniverse, onCreateUniverse }: {
+export default function AtlasCosmicMap({ universes, isAdmin, originUniverseId, onSelectUniverse, onCreateUniverse }: {
   universes: Universe[]
-  isMaster: boolean
+  isAdmin: boolean
   originUniverseId?: string
   onSelectUniverse: (id: string) => void
   onCreateUniverse: () => void
@@ -68,6 +68,6 @@ export default function AtlasCosmicMap({ universes, isMaster, originUniverseId, 
     {selectedId && (selectedUniverse || primordialSelected) && <div className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2 animate-[character-card-zoom_.2s_ease-out]">
       <button type="button" onClick={() => { if (selectedUniverse) onSelectUniverse(selectedUniverse.id); else if (originUniverseId) onSelectUniverse(originUniverseId) }} className="border border-bege-medio/70 bg-[#1b1025]/95 px-5 py-2.5 font-title text-[10px] uppercase tracking-[.15em] text-bege-claro shadow-[0_6px_28px_rgba(0,0,0,.45)] transition hover:border-bege-claro hover:bg-bege-escuro/40">Explorar {primordialSelected ? 'Primordial' : selectedUniverse?.name}</button>
     </div>}
-    {isMaster && universes.length === 0 && <button className="absolute bottom-3 border border-bege-escuro/40 bg-roxo-escuro/70 px-4 py-2 font-title text-xs uppercase tracking-widest text-bege-claro" onClick={onCreateUniverse}>Criar primeiro universo</button>}
+    {isAdmin && universes.length === 0 && <button className="absolute bottom-3 border border-bege-escuro/40 bg-roxo-escuro/70 px-4 py-2 font-title text-xs uppercase tracking-widest text-bege-claro" onClick={onCreateUniverse}>Criar primeiro universo</button>}
   </div>
 }

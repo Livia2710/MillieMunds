@@ -13,6 +13,7 @@ type SkillData = Awaited<ReturnType<typeof import('@/app/actions/skill').getSkil
 
 type Props = {
   isMaster:    boolean
+  isAdmin:     boolean
   hasCampaign: boolean
   // jogador: personagem + skills já resolvidos no server
   skillData?:  SkillData
@@ -22,6 +23,7 @@ type Props = {
 
 export default function HabilidadesPageClient({
   isMaster,
+  isAdmin,
   hasCampaign,
   skillData,
   characters = [],
@@ -46,7 +48,7 @@ export default function HabilidadesPageClient({
   if (isMaster) {
     return (
       <PageShell>
-        <MasterSkillDashboard characters={characters} />
+        <MasterSkillDashboard characters={characters} isAdmin={isAdmin} />
       </PageShell>
     )
   }
@@ -80,7 +82,7 @@ export default function HabilidadesPageClient({
 
   return (
     <PageShell>
-      <HabilidadesClient character={character as any} tree={tree as any} />
+      <HabilidadesClient character={character as any} tree={tree as any} isAdmin={isAdmin} />
     </PageShell>
   )
 }

@@ -3,14 +3,18 @@ import { getMyCharacter }    from '@/app/actions/character'
 import { getSkillsByCharacter } from '@/app/actions/skill'
 import { getCharactersByActiveCampaign } from '@/app/actions/character'
 import HabilidadesPageClient from '@/componentes/habilidades/HabilidadesPageClient'
+import { auth } from '@/auth'
+import { isAdminEmail } from '@/lib/authorization'
 
 export default async function HabilidadesPage() {
+  const session = await auth()
+  const isAdmin = isAdminEmail(session?.user?.email)
   const activeCampaign = await getActiveCampaign()
   const isMaster       = activeCampaign?.role === 'MASTER'
   const hasCampaign    = !!activeCampaign
 
   if (!hasCampaign) {
-    return <HabilidadesPageClient isMaster={false} hasCampaign={false} />
+    return <HabilidadesPageClient isMaster={false} isAdmin={isAdmin} hasCampaign={false} />
   }
 
   if (isMaster) {
@@ -18,6 +22,7 @@ export default async function HabilidadesPage() {
     return (
       <HabilidadesPageClient
         isMaster={true}
+        isAdmin={isAdmin}
         hasCampaign={true}
         characters={characters}
       />
@@ -31,6 +36,7 @@ export default async function HabilidadesPage() {
   return (
     <HabilidadesPageClient
       isMaster={false}
+      isAdmin={isAdmin}
       hasCampaign={true}
       skillData={skillData}
     />

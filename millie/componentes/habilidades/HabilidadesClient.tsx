@@ -12,9 +12,10 @@ import { usePreferences } from "@/lib/contexts/PreferencesContext";
 type HabilidadesClientProps = {
   character: ProfileCharacter;
   tree: RaceSkillTree;
+  isAdmin: boolean;
 };
 
-export default function HabilidadesClient({ character, tree }: HabilidadesClientProps) {
+export default function HabilidadesClient({ character, tree, isAdmin }: HabilidadesClientProps) {
   const { preferences } = usePreferences();
   const [treeVisible, setTreeVisible] = useState(!preferences.animacoesInterface);
 
@@ -92,6 +93,7 @@ export default function HabilidadesClient({ character, tree }: HabilidadesClient
               characterLevel={character.level}
               birthRank={character.birthRank}
               characterId={character.id}
+              isAdmin={isAdmin}
               visible={treeVisible}
             />
           </>

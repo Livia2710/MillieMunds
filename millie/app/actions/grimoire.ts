@@ -148,14 +148,19 @@ async function buildGrimoireData(characterId?: string): Promise<GrimoireData> {
   const characterRows = isMaster
     ? await prisma.character.findMany({ where: { campaignId: membership.campaignId }, select: { id: true, name: true, category: true, element: true, race: { select: { name: true } }, level: true, birthRank: true, rankLosses: true, evolvedRaceId: true, raceId: true } })
     : await prisma.character.findMany({ where: { campaignId: membership.campaignId, playerId: membership.userId }, select: { id: true, name: true, category: true, element: true, race: { select: { name: true } }, level: true, birthRank: true, rankLosses: true, evolvedRaceId: true, raceId: true } })
-  const characterOptions = await Promise.all(characterRows.map(async row => {
-    let race = await prisma.race.findUnique({ where: { id: row.raceId }, select: { name: true, element: true, isCorrupted: true } })
-    if (row.evolvedRaceId) race = await prisma.race.findUnique({ where: { id: row.evolvedRaceId }, select: { name: true, element: true, isCorrupted: true } }) ?? race
+  const raceIds = [...new Set(characterRows.flatMap(row => [row.raceId, row.evolvedRaceId].filter((id): id is string => !!id)))]
+  const races = raceIds.length ? await prisma.race.findMany({
+    where: { id: { in: raceIds } },
+    select: { id: true, name: true, element: true, isCorrupted: true },
+  }) : []
+  const raceById = new Map(races.map(race => [race.id, race]))
+  const characterOptions = characterRows.map(row => {
+    const race = (row.evolvedRaceId ? raceById.get(row.evolvedRaceId) : null) ?? raceById.get(row.raceId)
     const rank = race ? calcCurrentRank(row.level, row.birthRank, race.isCorrupted, row.rankLosses) : row.birthRank
     const raceElement = race ? normalizeElement(race.element) : ''
     const characterElement = race && raceElement && !['escolha', 'vazio'].includes(raceElement) ? race.element : row.element
     return { id: row.id, name: row.name, race: race?.name ?? row.race.name, rank, category: row.category, element: characterElement }
-  }))
+  })
   const targetId = characterId ?? (isMaster ? undefined : characterRows[0]?.id)
   const readable = await requireReadableCharacter(targetId)
   const configRow = await prisma.grimoireConfig.findUnique({ where: { id: 'default' } })
@@ -169,15 +174,20 @@ async function buildGrimoireData(characterId?: string): Promise<GrimoireData> {
     difficultyModifiers: configRow.difficultyModifiers ? jsonRecord<Record<string, number>>(configRow.difficultyModifiers) : null,
     repetitionDiminishingRule: configRow.repetitionDiminishingRule ? jsonRecord<Record<string, number>>(configRow.repetitionDiminishingRule) : null,
   } : emptyConfig()
-  const catalogLite = await prisma.ritualCatalogEntry.findMany({
+  const needFullCatalog = isAdmin || isMaster
+  const catalogRows = needFullCatalog ? await prisma.ritualCatalogEntry.findMany({
     orderBy: { catalogOrder: 'asc' },
     select: { id: true, catalogOrder: true, degree: true, sourceRow: true, sourceIdOrPair: true, elementText: true, elements: true, categoryOrVariant: true, anchor: true, anchorVariant: true, secondary: true, secondaryVariant: true, name: true, effect: true, pmBase: true, difficulty: true, difficultyModifier: true, affinityXpModifier: true, domainXpMax: true, grade4ResultElement: true, sigilForm: true, overrides: true },
+  }) : []
+  const elementRows = needFullCatalog ? catalogRows : await prisma.ritualCatalogEntry.findMany({
+    where: { degree: 4, grade4ResultElement: { not: null } },
+    select: { degree: true, grade4ResultElement: true },
   })
   const elementOptions = [...new Set([
     ...Object.values(ELEMENT_LABELS),
-    ...catalogLite.filter(item => item.degree === 4 && item.grade4ResultElement).map(item => item.grade4ResultElement!),
+    ...elementRows.filter(item => item.degree === 4 && item.grade4ResultElement).map(item => item.grade4ResultElement!),
   ])]
-  const catalog = (isAdmin || isMaster) ? catalogLite.map(item => effectiveRitual(item) as unknown as GrimoireData['catalog'][number]) : []
+  const catalog = catalogRows.map(item => effectiveRitual(item) as unknown as GrimoireData['catalog'][number])
 
   if (!readable) {
     return { hasCampaign: true, isMaster, isAdmin, campaignId: membership.campaignId, characters: characterOptions, character: null, catalogCount, elementOptions, catalog, config }

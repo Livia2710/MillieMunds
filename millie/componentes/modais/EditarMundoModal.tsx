@@ -2,16 +2,16 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
 import MillieModal from "@/componentes/ui/MillieModal";
 import MillieInput from "@/componentes/ui/MillieInput";
+import ChapterEditor from "@/componentes/modais/ChapterEditor";
 import MillieTextarea from "@/componentes/ui/MillieTextarea";
 import MillieSelect from "@/componentes/ui/MillieSelect";
 import MillieImageUpload from "@/componentes/ui/MillieImageUpload";
-import { PrimaryButton } from "@/componentes/PrimaryButton";
 import { WORLD_COVER_COLORS, DEFAULT_WORLD_COVER_COLOR } from "@/lib/types/world";
 import { getWorldForEditor, updateWorld } from "@/app/actions/world";
 import { useToast } from "@/componentes/ui/ToastProvider";
+import ModalFormActions from "@/componentes/modais/ModalFormActions";
 
 type ChapterDraft = { title: string; content: string };
 
@@ -56,11 +56,7 @@ export default function EditarMundoModal({ isOpen, onClose, world }: Props) {
 
 
 
-  function addChapter() { setChapters((p) => [...p, { title: "", content: "" }]); }
-  function removeChapter(i: number) { setChapters((p) => p.filter((_, idx) => idx !== i)); }
-  function updateChapter(i: number, field: keyof ChapterDraft, value: string) {
-    setChapters((p) => p.map((ch, idx) => (idx === i ? { ...ch, [field]: value } : ch)));
-  }
+
 
   function handleClose() { setError(""); onClose(); }
 
@@ -98,37 +94,11 @@ export default function EditarMundoModal({ isOpen, onClose, world }: Props) {
 
         <MillieImageUpload label="Imagem de capa (opcional)" value={coverImage} onChange={setCoverImage} aspectRatio="card" />
 
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <span className="font-title text-[10px] uppercase tracking-[0.2em] text-bege-escuro">Capítulos</span>
-            <button onClick={addChapter} className="flex items-center gap-1.5 font-title text-[10px] uppercase tracking-widest text-bege-medio/60 hover:text-bege-claro">
-              <Plus size={12} /> Adicionar
-            </button>
-          </div>
-          <div className="max-h-64 space-y-3 overflow-y-auto pr-1">
-            {chapters.map((ch, i) => (
-              <div key={i} className="border border-bege-escuro/20 bg-roxo-escuro/40 p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="font-title text-[10px] uppercase tracking-widest text-bege-medio/50">Capítulo {i + 1}</span>
-                  {chapters.length > 1 && (
-                    <button onClick={() => removeChapter(i)} className="text-bege-medio/40 hover:text-red-400"><Trash2 size={12} /></button>
-                  )}
-                </div>
-                <div className="space-y-3">
-                  <MillieInput placeholder="Título" value={ch.title} onChange={(e) => updateChapter(i, "title", e.target.value)} />
-                  <MillieTextarea placeholder="Conteúdo..." rows={3} value={ch.content} onChange={(e) => updateChapter(i, "content", e.target.value)} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ChapterEditor chapters={chapters} onChange={setChapters} maxHeight="max-h-64" />
 
         {error && <p className="text-xs text-red-500">{error}</p>}
 
-        <div className="flex justify-end gap-3 border-t border-bege-escuro/20 pt-4">
-          <button onClick={handleClose} className="font-title text-xs uppercase tracking-widest text-bege-medio/50 hover:text-bege-claro">Cancelar</button>
-          <PrimaryButton onClick={handleSubmit} disabled={isPending}>{isPending ? "Salvando..." : "Salvar Alterações"}</PrimaryButton>
-        </div>
+        <ModalFormActions onCancel={handleClose} busy={isPending || isLoadingChapters} primaryLabel="Salvar Alterações" pendingPrimaryLabel="Salvando..." onPrimary={handleSubmit} />
       </div>
     </MillieModal>
   );

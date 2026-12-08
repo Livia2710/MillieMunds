@@ -1,5 +1,6 @@
 "use client";
 import { PageCorner } from '@/componentes/ui/PageCorners'
+import GridMobilePagination from '@/componentes/ui/GridMobilePagination'
 
 import { useMemo, useState, useEffect } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
@@ -55,34 +56,7 @@ export default function InventoryGrid({ items, isMaster, onAssign }: InventoryGr
 
   const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 
-  const renderMobilePagination = () => {
-  if (totalPages <= 1) return null;
 
-  return (
-    <div className="flex w-full justify-center overflow-x-auto px-1 md:hidden">
-      <div className="flex items-center gap-2">
-        {pageNumbers.map((page) => {
-          const isActive = currentPage === page;
-
-          return (
-            <button
-              key={page}
-              type="button"
-              onClick={() => setCurrentPage(page)}
-              className={`flex h-7 w-7 items-center justify-center border font-title text-xs transition-all ${
-                isActive
-                  ? "border-bege-claro bg-bege-claro text-roxo-escuro"
-                  : "border-bege-escuro/40 text-bege-medio"
-              }`}
-            >
-              {page}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-  };
 
   const filtersProps = {
     category,
@@ -169,7 +143,7 @@ export default function InventoryGrid({ items, isMaster, onAssign }: InventoryGr
 
   {/* Paginação Superior Mobile */}
   <div className="mb-5">
-    {renderMobilePagination()}
+    <GridMobilePagination pageNumbers={pageNumbers} currentPage={currentPage} onPageChange={setCurrentPage} />
   </div>
 
   <hr className="mb-6 border-t border-bege-escuro/40 md:mb-10" />
@@ -190,7 +164,7 @@ export default function InventoryGrid({ items, isMaster, onAssign }: InventoryGr
           )}
 
           <div className="mt-6">
-            {renderMobilePagination()}
+            <GridMobilePagination pageNumbers={pageNumbers} currentPage={currentPage} onPageChange={setCurrentPage} />
           </div>
         </div>
 

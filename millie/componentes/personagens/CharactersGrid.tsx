@@ -1,6 +1,7 @@
 "use client";
 
 import { PageCorner } from '@/componentes/ui/PageCorners'
+import GridMobilePagination from '@/componentes/ui/GridMobilePagination'
 import { useMemo, useState, useEffect } from "react";
 import Image from "next/image";
 import { Search, SlidersHorizontal, X } from "lucide-react";
@@ -77,35 +78,7 @@ export default function CharactersGrid({characters, isMaster}: CharactersGridPro
   return Array.from({ length: totalPages }, (_, index) => index + 1);
 }, [totalPages]);
 
-const renderMobilePagination = () => {
-  if (totalPages <= 1) return null;
 
-  return (
-    <div className="flex w-full justify-center overflow-x-auto px-1 md:hidden">
-      <div className="flex items-center gap-2">
-        {pageNumbers.map((page) => {
-          const isActive = currentPage === page;
-
-          return (
-            <button
-              key={page}
-              type="button"
-              onClick={() => setCurrentPage(page)}
-              className={`flex h-7 w-7 items-center justify-center border font-title text-xs transition-all ${
-                isActive
-                  ? "border-bege-claro bg-bege-claro text-roxo-escuro"
-                  : "border-bege-escuro/40 text-bege-medio"
-              }`}
-              aria-label={`Ir para página ${page}`}
-            >
-              {page}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
 
   const paginatedCharacters = useMemo(() => {
     return filteredCharacters.slice(startIndex, startIndex + ITEMS_PER_PAGE);
@@ -214,7 +187,7 @@ const renderMobilePagination = () => {
 
           <hr className="mb-6 border-t border-bege-escuro/40 md:mb-10" />
 
-          <div className="mb-5">{renderMobilePagination()}</div>
+          <div className="mb-5"><GridMobilePagination pageNumbers={pageNumbers} currentPage={currentPage} onPageChange={setCurrentPage} /></div>
 
           {paginatedCharacters.length > 0 ? (
             <div className="px-1 py-5 sm:px-2 sm:py-7 lg:px-4 lg:py-9">
@@ -230,7 +203,7 @@ const renderMobilePagination = () => {
             </p>
           )}
         </div>
-        <div className="mt-6">{renderMobilePagination()}</div>
+        <div className="mt-6"><GridMobilePagination pageNumbers={pageNumbers} currentPage={currentPage} onPageChange={setCurrentPage} /></div>
 
         {totalPages > 1 && (
           <div className="mt-12 hidden items-center justify-center gap-6 font-title text-lg tracking-wider md:flex">

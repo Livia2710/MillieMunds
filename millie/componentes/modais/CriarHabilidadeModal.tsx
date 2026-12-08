@@ -7,7 +7,7 @@ import MillieModal from "@/componentes/ui/MillieModal"
 import MillieInput from "@/componentes/ui/MillieInput"
 import MillieTextarea from "@/componentes/ui/MillieTextarea"
 import MillieSelect from "@/componentes/ui/MillieSelect"
-import { PrimaryButton } from "@/componentes/PrimaryButton"
+import ModalFormActions from "@/componentes/modais/ModalFormActions"
 import { ELEMENT_META } from "@/lib/types/skill"
 import type { SkillBranch } from "@/lib/types/skill"
 import type { CharacterElement } from "@/lib/types/character"
@@ -132,7 +132,7 @@ export default function CriarHabilidadeModal({ isOpen, onClose, initialOrigin = 
       <SkillEvolutionStagesEditor count={Number(maxLevel)} stages={stages} onChange={setStages} branch={branch} baseName={name} />
       <MillieTextarea label="Interações e exceções da habilidade" value={interactions} onChange={(event) => setInteractions(event.target.value)} rows={3} />
       {error && <p role="alert" className="border border-red-400/30 bg-red-950/20 p-3 text-sm text-red-200">{error}</p>}
-      <div className="flex justify-end gap-3 border-t border-bege-escuro/20 pt-4"><button type="button" onClick={handleClose} className="font-title text-xs uppercase tracking-widest text-bege-medio/60">Cancelar</button><PrimaryButton className="h-12 max-w-64 text-sm" onClick={submit} disabled={isPending}>{isPending ? "Criando…" : "Criar habilidade"}</PrimaryButton></div>
+      <ModalFormActions onCancel={handleClose} busy={isPending} primaryLabel="Criar habilidade" pendingPrimaryLabel="Criando…" onPrimary={submit} primaryClassName="h-12 max-w-64 text-sm" cancelClassName="font-title text-xs uppercase tracking-widest text-bege-medio/60" />
     </div>
   </MillieModal>
 }

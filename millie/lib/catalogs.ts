@@ -26,3 +26,14 @@ export const ELEMENT_ICON_PATHS: Record<string, string> = {
   vento: "/assets/elemento/vento.png", luz: "/assets/elemento/luz.png", trevas: "/assets/elemento/trevas.png", vazio: "/assets/elemento/vazio.png",
 };
 export const RANK_ICON_PATHS: Record<string, string> = Object.fromEntries("SABCDE V".replaceAll(" ", "").split("").map(rank => [rank, `/assets/rank/${rank}.png`]));
+
+export const ELEMENT_NAMES: Record<string, string> = {
+  fogo: "Fogo", agua: "Água", terra: "Terra", vento: "Vento", luz: "Luz", trevas: "Trevas", vazio: "Vazio",
+};
+export const ELEMENT_TEXT_COLORS: Record<string, string> = {
+  luz: "text-amber-200", vento: "text-emerald-200", fogo: "text-orange-200", trevas: "text-fuchsia-200", terra: "text-yellow-100", agua: "text-cyan-200",
+};
+export const ELEMENT_BAR_COLORS: Record<string, string> = {
+  luz: "bg-amber-300", vento: "bg-emerald-300", fogo: "bg-orange-400", trevas: "bg-fuchsia-400", terra: "bg-yellow-300", agua: "bg-cyan-300",
+};
+export const ELEMENT_KEYS = ["fogo", "agua", "terra", "vento", "luz", "trevas"] as const;

@@ -5,17 +5,9 @@ import { useEffect } from 'react'
 import Image from 'next/image'
 import { Crown, Droplets, Gauge, Scale, Sparkles, X, type LucideIcon } from 'lucide-react'
 import type { GrimoireAffinity, GrimoireRitual } from '@/lib/types/grimoire'
+import { ELEMENT_ICON_PATHS, ELEMENT_NAMES } from '@/lib/catalogs'
 import { SigilArt } from './SigilArt'
 
-const ELEMENT_NAMES: Record<string, string> = { luz: 'Luz', vento: 'Vento', fogo: 'Fogo', trevas: 'Trevas', terra: 'Terra', agua: 'Água' }
-const ELEMENT_ICONS: Record<string, string> = {
-  luz: '/assets/elemento/luz.png',
-  vento: '/assets/elemento/vento.png',
-  fogo: '/assets/elemento/fogo.png',
-  trevas: '/assets/elemento/trevas.png',
-  terra: '/assets/elemento/terra.png',
-  agua: '/assets/elemento/agua.png',
-}
 const normalize = (value: string) => value.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
 const fmt = (value: string | number | null | undefined) => value === null || value === undefined || value === '' ? 'Não definido' : String(value)
 const ritualState = (ritual: GrimoireRitual) => ritual.domainXpMax !== null && ritual.masteryXp >= ritual.domainXpMax ? 'Dominado' : ritual.masteryXp > 0 ? 'Em progresso' : 'Aprendido'
@@ -39,7 +31,7 @@ export function RitualDetailsPanel({ ritual, isMaster, affinities, activityEleme
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [overlay, onClose])
 
-  const elements = ritual?.elements.map(element => ({ key: normalize(element), name: ELEMENT_NAMES[normalize(element)] ?? element, icon: ELEMENT_ICONS[normalize(element)] })).filter(element => element.icon) ?? []
+  const elements = ritual?.elements.map(element => ({ key: normalize(element), name: ELEMENT_NAMES[normalize(element)] ?? element, icon: ELEMENT_ICON_PATHS[normalize(element)] })).filter(element => element.icon) ?? []
   const progress = ritual?.domainXpMax ? Math.min(100, Math.max(0, ritual.masteryXp / ritual.domainXpMax * 100)) : 0
   const content = <aside data-frame="ornate" className={`relative isolate overflow-hidden rounded-xl border-[3px] border-double border-bege-medio/45 bg-[radial-gradient(ellipse_at_50%_36%,rgba(113,74,128,.23),transparent_45%),radial-gradient(circle_at_50%_52%,rgba(209,186,142,.07),transparent_64%),linear-gradient(155deg,#2b1c34,#1a0f22_55%,#130b19)] p-4 shadow-[0_0_24px_rgba(209,186,142,.08)] ${overlay ? 'max-h-[90vh] w-full max-w-lg overflow-y-auto shadow-2xl' : '2xl:sticky 2xl:top-24'}`}>
     <div aria-hidden="true" className="pointer-events-none absolute inset-2 z-0 border border-bege-medio/20" />

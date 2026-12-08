@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useMemo, useState } from "react";
+import { ELEMENT_ICON_PATHS, ELEMENT_NAMES } from "@/lib/catalogs";
 import {
   ArrowRight,
   BookOpen,
@@ -53,20 +54,11 @@ type Universe = {
 };
 type Section = "worlds" | "races" | "skills";
 
-const elementNames: Record<string, string> = {
-  agua: "Água",
-  fogo: "Fogo",
-  terra: "Terra",
-  vento: "Vento",
-  luz: "Luz",
-  trevas: "Trevas",
-  vazio: "Vazio",
+const elementNames = ELEMENT_NAMES;
+const elementPath = (element: string) => {
+  const key = element.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return ELEMENT_ICON_PATHS[key] ?? `/assets/elemento/${key}.png`;
 };
-const elementPath = (element: string) =>
-  `/assets/elemento/${element
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")}.png`;
 
 function MiniElement({ element }: { element: string }) {
   const name = elementNames[element.toLowerCase()] ?? element;

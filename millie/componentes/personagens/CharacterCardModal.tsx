@@ -4,16 +4,12 @@ import { useEffect } from "react"
 import Image from "next/image"
 import { X } from "lucide-react"
 import type { Character } from "@/lib/types/character"
+import { ELEMENT_ICON_PATHS, ELEMENT_NAMES } from "@/lib/catalogs"
 
 const rankLabel: Record<string, string> = { S: "Rank S", A: "Rank A", B: "Rank B", C: "Rank C", D: "Rank D", E: "Rank E", V: "Rank V" }
-const elementMeta: Record<string, { label: string; icon: string }> = {
-  fogo: { label: "Fogo", icon: "/assets/elemento/fogo.png" },
-  agua: { label: "Água", icon: "/assets/elemento/agua.png" },
-  terra: { label: "Terra", icon: "/assets/elemento/terra.png" },
-  vento: { label: "Vento", icon: "/assets/elemento/vento.png" },
-  luz: { label: "Luz", icon: "/assets/elemento/luz.png" },
-  trevas: { label: "Trevas", icon: "/assets/elemento/trevas.png" },
-}
+const elementMeta: Record<string, { label: string; icon: string }> = Object.fromEntries(
+  Object.entries(ELEMENT_NAMES).filter(([key]) => key !== "vazio").map(([key, label]) => [key, { label, icon: ELEMENT_ICON_PATHS[key] }]),
+)
 const categoryLabel: Record<Character["category"], string> = {
   aluno: "Aluno",
   professor: "Professor",

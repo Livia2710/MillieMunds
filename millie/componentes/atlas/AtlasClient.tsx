@@ -1,5 +1,6 @@
 "use client";
 import PageCorners from "@/componentes/ui/PageCorners";
+import { ELEMENT_ICON_PATHS, ELEMENT_NAMES } from "@/lib/catalogs";
 
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useState, useTransition } from "react";
@@ -92,15 +93,7 @@ const EMPTY: Form = {
   canCorrupt: false,
 };
 
-const elementLabels: Record<string, string> = {
-  agua: "Água",
-  fogo: "Fogo",
-  terra: "Terra",
-  vento: "Vento",
-  luz: "Luz",
-  trevas: "Trevas",
-  escolha: "Vazio · condição",
-};
+const elementLabels: Record<string, string> = { ...ELEMENT_NAMES, escolha: "Vazio · condição" };
 const normalizeElement = (value: string) =>
   value
     .trim()
@@ -123,26 +116,16 @@ function RaceInsignia({
     .replace(/[\u0300-\u036f]/g, "");
   const normalizedRank = rank.toUpperCase();
   const elementLabel = elementLabels[normalizedElement] ?? element;
-  const elementIcon = [
-    "agua",
-    "fogo",
-    "terra",
-    "vento",
-    "luz",
-    "trevas",
-  ].includes(normalizedElement)
-    ? normalizedElement
-    : normalizedElement === "escolha"
-      ? "vazio"
-      : null;
+  const elementIcon = normalizedElement === "escolha" ? "vazio" : normalizedElement;
+  const elementIconPath = ELEMENT_ICON_PATHS[elementIcon];
   return (
     <span
       className={`flex items-center gap-3 ${compact ? "text-[10px]" : "text-xs"}`}
     >
       <span className="inline-flex items-center gap-1.5 border border-bege-escuro/35 bg-black/15 px-2 py-1 uppercase tracking-wider text-bege-claro/85">
-        {elementIcon && (
+        {elementIconPath && (
           <img
-            src={`/assets/elemento/${elementIcon}.png`}
+            src={elementIconPath}
             alt=""
             className={`${compact ? "h-5 w-5" : "h-7 w-7"} object-contain`}
           />

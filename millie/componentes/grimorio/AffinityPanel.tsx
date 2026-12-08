@@ -2,18 +2,8 @@ import { PageCorner } from '@/componentes/ui/PageCorners'
 import Image from 'next/image'
 import type { GrimoireAffinity } from '@/lib/types/grimoire'
 import { AFFINITY_STAGES } from '@/lib/types/grimoire'
+import { ELEMENT_BAR_COLORS, ELEMENT_ICON_PATHS, ELEMENT_NAMES, ELEMENT_TEXT_COLORS } from '@/lib/catalogs'
 
-const ELEMENT_NAMES: Record<string, string> = { luz: 'Luz', vento: 'Vento', fogo: 'Fogo', trevas: 'Trevas', terra: 'Terra', agua: 'Água' }
-const ELEMENT_COLORS: Record<string, string> = { luz: 'text-amber-200', vento: 'text-emerald-200', fogo: 'text-orange-200', trevas: 'text-fuchsia-200', terra: 'text-yellow-100', agua: 'text-cyan-200' }
-const ELEMENT_BAR_COLORS: Record<string, string> = { luz: 'bg-amber-300', vento: 'bg-emerald-300', fogo: 'bg-orange-400', trevas: 'bg-fuchsia-400', terra: 'bg-yellow-300', agua: 'bg-cyan-300' }
-const ELEMENT_ICONS: Record<string, string> = {
-  luz: '/assets/elemento/luz.png',
-  vento: '/assets/elemento/vento.png',
-  fogo: '/assets/elemento/fogo.png',
-  trevas: '/assets/elemento/trevas.png',
-  terra: '/assets/elemento/terra.png',
-  agua: '/assets/elemento/agua.png',
-}
 const normalizeElement = (element: string) => element.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
 
 export function AffinityPanel({ affinities }: { affinities: GrimoireAffinity[] }) {
@@ -26,7 +16,7 @@ export function AffinityPanel({ affinities }: { affinities: GrimoireAffinity[] }
     {affinities.length === 0 ? <p className="relative z-10 text-sm text-bege-medio/75">Nenhuma afinidade registrada ainda.</p> : <ul className="relative z-10 space-y-3">
       {affinities.map(affinity => {
         const elementKey = normalizeElement(affinity.element)
-        const icon = ELEMENT_ICONS[elementKey]
+        const icon = ELEMENT_ICON_PATHS[elementKey]
         const progress = Math.min(100, Math.max(0, affinity.stageXp / 10))
         const level = Math.min(10, Math.floor(Math.max(0, affinity.stageXp) / 100) || 1)
         return <li key={affinity.id} className="rounded-lg bg-[#24162d]/75 px-3 py-2.5">
@@ -35,7 +25,7 @@ export function AffinityPanel({ affinities }: { affinities: GrimoireAffinity[] }
  
   {icon && <Image src={icon} alt="" width={28} height={28} className="object-contain" />}
 
-  <span className={`font-title text-lg ${ELEMENT_COLORS[elementKey] ?? 'text-bege-claro'}`}>
+  <span className={`font-title text-lg ${ELEMENT_TEXT_COLORS[elementKey] ?? 'text-bege-claro'}`}>
     {ELEMENT_NAMES[elementKey] ?? affinity.element}
   </span>
 </div>

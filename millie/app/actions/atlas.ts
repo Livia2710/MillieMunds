@@ -4,11 +4,11 @@ import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { getActiveMembership, isAdminEmail, requireActiveMembership, requireAdmin, requireUserId } from '@/lib/authorization'
 import { oneOf, validatedText, validateImageUrl } from '@/lib/validation'
+import { ELEMENT_KEYS } from '@/lib/catalogs'
 import { revalidatePath } from 'next/cache'
 
 const VISIBILITY = ['PUBLIC', 'DISCOVERED', 'MASTER_ONLY'] as const
 const UNIVERSE_KINDS = ['origin', 'universe', 'multiversal'] as const
-const ELEMENTS = ['fogo', 'agua', 'terra', 'vento', 'luz', 'trevas'] as const
 const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'] as const
 
 export async function getAtlasData() {
@@ -54,7 +54,7 @@ function atlasElement(value: unknown) {
   const normalized = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   if (normalized === 'vazio') throw new Error('Vazio é uma condição, não um elemento. Use "escolha" para a condição Ritualista.')
   if (normalized === 'escolha') return 'escolha'
-  if (ELEMENTS.includes(normalized as (typeof ELEMENTS)[number])) return normalized
+  if (ELEMENT_KEYS.includes(normalized as (typeof ELEMENT_KEYS)[number])) return normalized
   return clean
 }
 

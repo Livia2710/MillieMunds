@@ -5,6 +5,7 @@ import { Crown } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import type { GrimoireData } from '@/lib/types/grimoire'
 import { AFFINITY_STAGES, GRIMOIRE_ELEMENTS } from '@/lib/types/grimoire'
+import { ELEMENT_NAMES } from '@/lib/catalogs'
 import { adjustRitualMastery, grantCharacterRitual, recordGrimoireActivity, recordRitualLearningOutcome, removeCharacterElementAffinity, removeCharacterRitual, setCharacterElementAffinity, updateGrimoireConfig, updateRitualCatalogEntry } from '@/app/actions/grimoire'
 import { GrimoireHeader } from './GrimoireHeader'
 import { AffinityPanel } from './AffinityPanel'
@@ -12,7 +13,6 @@ import { RitualCollection } from './RitualCollection'
 import { RitualDetailsPanel, type ActivityKind } from './RitualDetailsPanel'
 import { EmptyNotice } from './EmptyNotice'
 
-const ELEMENT_NAMES: Record<string, string> = { luz: 'Luz', vento: 'Vento', fogo: 'Fogo', trevas: 'Trevas', terra: 'Terra', agua: 'Água' }
 const normalize = (v: string) => v.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
 export default function GrimoireClient({ data }: { data: GrimoireData }) {

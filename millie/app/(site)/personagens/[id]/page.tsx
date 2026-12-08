@@ -2,7 +2,7 @@ import PageCorners from '@/componentes/ui/PageCorners'
 import { notFound } from "next/navigation"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
-import { getCharacterById } from "@/app/actions/character"
+import { getCharacterById } from "@/app/actions/character/profile"
 import CharacterDetails from "@/componentes/personagens/CharacterDetails"
 import type { Character, CharacterRank, CharacterElement } from "@/lib/types/character"
 

@@ -1,5 +1,5 @@
 import { auth } from '@/auth'
-import { getMyCharacter } from '@/app/actions/character'
+import { getMyCharacter } from '@/app/actions/character/profile'
 import { getActiveConditions } from '@/app/actions/condition'
 import { getPlayerInventoryTransferTargets } from '@/app/actions/inventory'
 import ProfilePageClient from '@/componentes/perfil/ProfilePageClient'

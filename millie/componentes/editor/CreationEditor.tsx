@@ -11,7 +11,7 @@ import RichTextChapterEditor from "@/componentes/editor/RichTextChapterEditor";
 import { DEFAULT_WORLD_COVER_COLOR, WORLD_COVER_COLORS } from "@/lib/types/world";
 import type { InventoryRarity } from "@/lib/types/inventory";
 import { updateWorld, publishWorld } from "@/app/actions/world";
-import { updateInventoryBook, publishBook } from "@/app/actions/inventory";
+import { updateInventoryBook, publishBook } from "@/app/actions/inventory-books";
 
 type Chapter = { id?: string; title: string; content: string };
 type WorldInitial = { id: string; name: string; description: string | null; coverColor: string | null; coverImage: string | null; pageColor?: string; pageTexture?: boolean; pageHeader?: string; pageFooter?: string; isDraft: boolean; chapters: Chapter[] };

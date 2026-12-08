@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import CreationEditor from "@/componentes/editor/CreationEditor";
 import { getWorldForEditor } from "@/app/actions/world";
-import { getBookForEditor } from "@/app/actions/inventory";
+import { getBookForEditor } from "@/app/actions/inventory-books";
 
 export default async function CreationEditorPage({ params }: { params: Promise<{ kind: string; id: string }> }) {
   const { kind, id } = await params;

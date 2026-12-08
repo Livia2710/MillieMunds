@@ -6,7 +6,8 @@ import { SectionTitle, Empty } from "@/componentes/mestre/MestreUI";
 import ConfirmModal from "@/componentes/modais/ConfirmModal";
 import { useToast } from "@/componentes/ui/ToastProvider";
 import { deleteWorld, getWorldsForMasterPanel, renameWorld } from "@/app/actions/world";
-import { deleteInventoryItem, getBooksForMasterPanel, renameBook } from "@/app/actions/inventory";
+import { deleteInventoryItem } from "@/app/actions/inventory";
+import { getBooksForMasterPanel, renameBook } from "@/app/actions/inventory-books";
 
 type Row = { id: string; name: string; slug: string; isDraft: boolean; chapters: { id: string; title: string; content: string }[]; coverColor: string | null; coverImage: string | null; coverType?: string | null; author?: string | null; rarity?: string | null; kind: "world" | "book" };
 

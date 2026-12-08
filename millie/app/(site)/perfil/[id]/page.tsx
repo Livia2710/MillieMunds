@@ -1,7 +1,7 @@
 import PageCorners from '@/componentes/ui/PageCorners'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { getCharacterById } from '@/app/actions/character'
+import { getCharacterById } from '@/app/actions/character/profile'
 import ProfileGrid from '@/componentes/perfil/ProfileGrid'
 
 interface Props {

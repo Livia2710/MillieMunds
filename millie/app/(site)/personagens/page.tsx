@@ -1,4 +1,4 @@
-import { getCharactersByActiveCampaign } from '@/app/actions/character'
+import { getCharactersByActiveCampaign } from '@/app/actions/character/profile'
 import { getActiveCampaign } from '@/app/actions/campaign'
 import PersonagensClient from '@/componentes/personagens/PersonagensClient'
 

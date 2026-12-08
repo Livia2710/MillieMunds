@@ -98,7 +98,7 @@ export async function getItemsByActiveCampaign() {
   const membership = await getActiveMembership(session.user.id)
   if (!membership) return []
   const [campaignItems, drafts, layouts] = await Promise.all([
-    prisma.inventoryItem.findMany({ where: { campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } } }),
+    prisma.inventoryItem.findMany({ where: { campaignId: membership.campaignId } }),
     draftBookIds(membership.campaignId),
     prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "InventoryItem" WHERE "campaignId" = ${membership.campaignId} AND "category" = 'livro'`,
   ])
@@ -110,7 +110,7 @@ export async function getItemsByActiveCampaign() {
   const items = campaignItems.filter((item) => !drafts.has(item.id)).map((item) => {
     const equipment = equipmentById.get(item.id)
     const enriched = equipment ? { ...item, ...equipment } : consumableById.has(item.id) ? { ...item, ...consumableById.get(item.id) } : item
-    return item.category === 'livro' ? safeBook({ ...enriched, ...layoutById.get(item.id), isDraft: false }) : enriched
+    return item.category === 'livro' ? { ...enriched, ...layoutById.get(item.id), isDraft: false, chapters: [] } : enriched
   })
   return membership.role === 'MASTER' ? items : items.filter((item) => !item.isLocked)
 }

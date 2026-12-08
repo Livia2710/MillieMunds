@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
-import { oneOf, validatedInteger, validatedText } from '@/lib/validation'
+import { oneOf, validatedInteger, validatedText, validateImageUrl } from '@/lib/validation'
 import { createUserNotification } from '@/lib/notifications'
 import { sanitizeRichContent } from '@/lib/rich-content'
 import { calcInventoryCapacity } from '@/lib/utils/inventory'
@@ -506,8 +506,8 @@ export async function createInventoryItem(data: {
       author: data.author === undefined ? undefined : validatedText(data.author, 'Autor', { max: 120 }),
       coverType: data.coverType === undefined ? undefined : oneOf(data.coverType, 'Tipo de capa', ['color', 'image'] as const),
       coverColor: data.coverColor === undefined ? undefined : validatedText(data.coverColor, 'Cor da capa', { max: 40 }),
-      image: data.image === undefined ? undefined : validatedText(data.image, 'Imagem', { max: 2_048 }),
-      coverImage: data.coverImage === undefined ? undefined : validatedText(data.coverImage, 'Imagem da capa', { max: 2_048 }),
+      image: data.image === undefined ? undefined : validateImageUrl(data.image, 'Imagem'),
+      coverImage: data.coverImage === undefined ? undefined : validateImageUrl(data.coverImage, 'Imagem da capa'),
       campaignId: membership.campaignId,
       chapters: chapters
         ? {
@@ -566,7 +566,7 @@ export async function updateInventoryBook(itemId: string, data: {
   const worldSlug = data.worldSlug === undefined ? undefined : validatedText(data.worldSlug, 'Mundo', { max: 120 })
   const coverType = oneOf(data.coverType, 'Tipo de capa', ['color', 'image'] as const)
   const coverColor = data.coverColor ? validatedText(data.coverColor, 'Cor da capa', { max: 40 }) : null
-  const coverImage = data.coverImage ? validatedText(data.coverImage, 'Imagem da capa', { max: 2_048 }) : null
+  const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') ?? null : null
   const chapters = validateChapters(data.chapters) ?? []
   const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
   if (!slug) throw new Error('O título precisa conter letras ou números')
@@ -767,7 +767,7 @@ export async function updateInventoryItem(
   if (!item) throw new Error('Item não encontrado nesta campanha')
   const name = validatedText(data.name, 'Nome do item', { min: 1, max: 120 })
   const quantity = validatedInteger(data.quantity, 'Quantidade', 1, 1_000_000)
-  const image = data.image === undefined ? undefined : validatedText(data.image, 'Imagem', { max: 2_048 })
+  const image = data.image === undefined ? undefined : validateImageUrl(data.image, 'Imagem')
 
   await prisma.inventoryItem.update({
     where: { id: item.id },

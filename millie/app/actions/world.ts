@@ -3,7 +3,7 @@
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
-import { validatedText } from '@/lib/validation'
+import { validatedText, validateImageUrl } from '@/lib/validation'
 import { sanitizeRichContent } from '@/lib/rich-content'
 
 const MAX_CHAPTERS = 200
@@ -95,7 +95,7 @@ export async function createWorld(data: {
   const name = validatedText(data.name, 'Nome do mundo', { min: 2, max: 120 })
   const description = validatedText(data.description, 'Descrição', { max: 10_000, trim: false })
   const coverColor = validatedText(data.coverColor, 'Cor da capa', { min: 1, max: 40 })
-  const coverImage = data.coverImage ? validatedText(data.coverImage, 'Imagem da capa', { max: 2_048 }) : undefined
+  const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') : undefined
   const chapters = validateChapters(data.chapters)
   const slug = makeSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')
@@ -124,7 +124,7 @@ export async function updateWorld(worldId: string, data: {
   const name = validatedText(data.name, 'Nome do mundo', { min: 2, max: 120 })
   const description = validatedText(data.description, 'Descrição', { max: 10_000, trim: false })
   const coverColor = validatedText(data.coverColor, 'Cor da capa', { min: 1, max: 40 })
-  const coverImage = data.coverImage ? validatedText(data.coverImage, 'Imagem da capa', { max: 2_048 }) : null
+  const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') ?? null : null
   const chapters = validateChapters(data.chapters)
   const slug = makeSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')

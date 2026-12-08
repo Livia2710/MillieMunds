@@ -4,7 +4,7 @@ import { useState, useEffect, useTransition, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import { ProfileCharacter } from '@/lib/types/profile'
 import { PrimaryButton } from '../PrimaryButton'
-import { getSpecialCards, saveSpecialCard, consumeSpecialCard, updateCharacterPoints, spendAttributePoint } from '@/app/actions/character'
+import { getSpecialCards, consumeSpecialCard, updateCharacterPoints, spendAttributePoint } from '@/app/actions/character'
 import { calcAutoConditions, calcRankCondition, CONDITION_LABELS, CONDITION_COLORS } from '@/lib/utils/conditions'
 import { getRankMax } from '@/lib/utils/rank'
 import { drawNormalCard } from '@/app/actions/rules'
@@ -121,6 +121,13 @@ export default function ProfileCards({ character }: ProfileCardsProps) {
       const carta = BARALHO.find((item) => item.id === drawn.cardId) ?? BARALHO[0]
       setActiveCard(carta)
       setIsFlipped(true)
+      if (drawn.specialCard) {
+        const { saved, ...specialCard } = drawn.specialCard
+        if (saved) setSpecialCards((current) => [...current, specialCard])
+        setSavedMsg(saved
+          ? `${TIPO_LABEL[drawn.specialCard.cardType]} guardado no deck!`
+          : `Você já tem um ${TIPO_LABEL[drawn.specialCard.cardType]} guardado no deck.`)
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Não foi possível tirar a carta.')
     } finally {
@@ -138,22 +145,6 @@ export default function ProfileCards({ character }: ProfileCardsProps) {
     } else {
       void sortear()
     }
-  }
-
-  function handleGuardar() {
-    if (!activeCard.tipo) return
-    startTransition(async () => {
-      try {
-        const saved = await saveSpecialCard(character.id, activeCard.tipo!)
-        setSpecialCards((prev) => [...prev, saved as SpecialCard])
-        setSavedMsg(`${TIPO_LABEL[activeCard.tipo!]} guardado no deck!`)
-        toast.success(`${TIPO_LABEL[activeCard.tipo!]} guardado no deck.`)
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Erro ao guardar.'
-        setSavedMsg(message)
-        toast.error(message)
-      }
-    })
   }
 
   function handleUsar(cardId: string) {
@@ -184,11 +175,6 @@ export default function ProfileCards({ character }: ProfileCardsProps) {
   }
 
   const cartasDisponiveis = specialCards.filter((c) => c.isAvailable)
-  const podeGuardar =
-    isFlipped &&
-    activeCard.isEspecial &&
-    !specialCards.some((c) => c.isAvailable && c.cardType === activeCard.tipo)
-
   // ── helpers visuais de PV/PM ──────────────────────────
   const pvPct = pvMax > 0 ? (pv / pvMax) * 100 : 0
   const pmPct = pmMax > 0 ? (pm / pmMax) * 100 : 0
@@ -235,16 +221,6 @@ export default function ProfileCards({ character }: ProfileCardsProps) {
           <p className="text-[11px] text-bege-escuro/60 italic tracking-wide h-4">
             {isFlipped ? `Você tirou: ${activeCard.name}` : 'Gere uma carta e descubra o destino'}
           </p>
-
-          {podeGuardar && (
-            <button
-              onClick={handleGuardar}
-              disabled={isPending}
-              className="w-full max-w-80 border border-bege-escuro/40 text-bege-medio font-title text-xs uppercase tracking-widest py-2 hover:border-bege-medio transition"
-            >
-              {isPending ? 'Guardando...' : `Guardar ${TIPO_LABEL[activeCard.tipo!]}`}
-            </button>
-          )}
 
           {savedMsg && (
             <p className="text-[11px] text-bege-medio/70 italic">{savedMsg}</p>

@@ -555,23 +555,6 @@ export async function getSpecialCards(characterId: string) {
   })
 }
 
-export async function saveSpecialCard(characterId: string, cardType: 'VALETE' | 'CAVALEIRO') {
-  const session = await auth()
-  if (!session?.user?.id) throw new Error('Não autenticado')
-  if (!['VALETE', 'CAVALEIRO'].includes(cardType)) throw new Error('Carta especial inválida')
-  const character = await prisma.character.findFirst({ where: { id: characterId, playerId: session.user.id, campaign: { members: { some: { userId: session.user.id, active: true, role: 'PLAYER' } } } }, select: { id: true } })
-  if (!character) throw new Error('Personagem não encontrado para este jogador')
-
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "Character" WHERE "id" = ${character.id} FOR UPDATE`
-    const existing = await tx.specialCard.findFirst({
-      where: { characterId: character.id, cardType, isAvailable: true },
-    })
-    if (existing) throw new Error(`Você já tem um ${cardType} guardado.`)
-    return tx.specialCard.create({ data: { characterId: character.id, cardType } })
-  })
-}
-
 export async function consumeSpecialCard(cardId: string) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')

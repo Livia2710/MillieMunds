@@ -382,12 +382,32 @@ export async function performRankRegressionCheck(characterId: string) {
 export async function drawNormalCard(characterId: string) {
   const userId = await requireUserId()
   const membership = await requireActiveMembership(userId, 'PLAYER')
-  const character = await prisma.character.findFirst({
-    where: { id: characterId, campaignId: membership.campaignId, playerId: userId },
-    select: { sorte: true, level: true, birthRank: true, rankLosses: true, race: { select: { isCorrupted: true } } },
+  const outcome = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Character" WHERE "id" = ${characterId} FOR UPDATE`
+    const character = await tx.character.findFirst({
+      where: { id: characterId, campaignId: membership.campaignId, playerId: userId },
+      select: { id: true, sorte: true, level: true, birthRank: true, rankLosses: true, race: { select: { isCorrupted: true } } },
+    })
+    if (!character) throw new Error('Personagem não encontrado')
+    const rankName = calcCurrentRank(character.level, character.birthRank, character.race.isCorrupted, character.rankLosses)
+    const power = luckPower(character.sorte, rankName)
+    const card = weightedDeck(power)[0]
+    let specialCard: { id: string; cardType: 'VALETE' | 'CAVALEIRO'; isAvailable: boolean; obtainedAt: Date; usedAt: Date | null; saved: boolean } | null = null
+
+    if (card.rank === 'valete' || card.rank === 'cavaleiro') {
+      const cardType = card.rank === 'valete' ? 'VALETE' : 'CAVALEIRO'
+      const existing = await tx.specialCard.findFirst({ where: { characterId: character.id, cardType, isAvailable: true } })
+      const record = existing ?? await tx.specialCard.create({ data: { characterId: character.id, cardType } })
+      specialCard = { ...record, saved: !existing }
+    }
+
+    return {
+      cardId: `${card.rank}-${card.suit}`,
+      rank: rankName,
+      luckPower: Math.round(power * 100),
+      specialCard,
+    }
   })
-  if (!character) throw new Error('Personagem não encontrado')
-  const rankName = calcCurrentRank(character.level, character.birthRank, character.race.isCorrupted, character.rankLosses)
-  const card = weightedDeck(luckPower(character.sorte, rankName))[0]
-  return { cardId: `${card.rank}-${card.suit}`, rank: rankName, luckPower: Math.round(luckPower(character.sorte, rankName) * 100) }
+  revalidatePath('/perfil')
+  return outcome
 }

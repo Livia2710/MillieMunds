@@ -9,6 +9,7 @@ import {ArrowLeft,Eye,EyeOff,Plus,Save,X,Trash2,LoaderCircle} from 'lucide-react
 import {beginExplorationMapEdit,finishExplorationMap,getExplorationAssets,getExplorationMap,getExplorationPresence,getExplorationProgress,resetExplorationMap,saveExplorationMap} from '@/app/actions/exploration'
 import MillieImageUpload from '@/componentes/ui/MillieImageUpload'
 import { useMapDialog } from '@/componentes/mapas/useMapDialog'
+import { useVisiblePolling } from '@/lib/hooks/useVisiblePolling'
 import { useToast } from '@/componentes/ui/ToastProvider'
 import {normalizeAccess} from '@/lib/utils/exploration'
 import type {MapAccess,MapFloor,MapObject,MapRoom} from '@/lib/types/exploration'
@@ -29,7 +30,8 @@ export default function MapEditor(){
   const load=useCallback(async()=>{const [m,a,p]=await Promise.all([getExplorationMap(id),getExplorationAssets(),getExplorationProgress()]);setAssets(a);setDiscoveries(p.found.filter(f=>f.mapId===id));if(!m){setError('Mapa não encontrado');return}setName(m.name);setRooms(m.rooms);setFloors(m.floors?.length?m.floors:[{id:'ground',name:'Térreo'}]);setFloorId(m.floors?.[0]?.id??'ground');setSelected(m.rooms[0]?.id??'');setEditing(m.isEditing);setLoaded(true)},[id])
 
   useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:'Falha ao carregar'))},[load])
-  useEffect(()=>{let alive=true;const refreshPresence=async()=>{try{const players=await getExplorationPresence(id);if(alive)setPresence(players)}catch{if(alive)setPresence([])}};void refreshPresence();const timer=setInterval(()=>void refreshPresence(),8000);return()=>{alive=false;clearInterval(timer)}},[id])
+  const refreshPresence=useCallback(async()=>{try{setPresence(await getExplorationPresence(id))}catch{setPresence([])}},[id])
+  useVisiblePolling(refreshPresence,8000)
   const editRoom=(rid:string,fn:(r:MapRoom)=>MapRoom)=>setRooms(prev=>prev.map(r=>r.id===rid?fn(r):r))
   const updateClass=(patch:Partial<NonNullable<MapRoom['class']>>)=>{if(room)editRoom(room.id,r=>({...r,class:{prompt:'',options:[],favorReward:1,...r.class,...patch}}))}
   const editObject=(rid:string,oid:string,fn:(o:MapObject)=>MapObject)=>editRoom(rid,r=>({...r,objects:r.objects.map(o=>o.id===oid?fn(o):o)}))

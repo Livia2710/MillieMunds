@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useState, useEffect, ReactNode,} from "react";
-import { useSession } from "next-auth/react";
+import { useSession } from "next-auth/react"
+import { useVisiblePolling } from "@/lib/hooks/useVisiblePolling";
 import { getUserCampaigns, createCampaign as actionCreateCampaign, joinCampaign as actionJoinCampaign, switchCampaign as actionSwitchCampaign,} from "@/app/actions/campaign";
 
 export type UserCampaign = {
@@ -39,12 +40,7 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, []);
 
-  useEffect(() => {
-    if (status !== "authenticated" || !session?.user?.id) return;
-    void fetchCampaigns();
-    const timer = setInterval(() => void fetchCampaigns(), 15_000);
-    return () => clearInterval(timer);
-  }, [fetchCampaigns, session?.user?.id, status]);
+  useVisiblePolling(fetchCampaigns, 15_000, status === "authenticated" && !!session?.user?.id);
 
   const activeCampaign = campaigns.find((c) => c.active) ?? null;
 

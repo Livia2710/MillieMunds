@@ -1,12 +1,13 @@
 "use client";
 /* eslint-disable react-hooks/set-state-in-effect */
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, Compass, Dices, Package, ScrollText, Shield, Users, X } from "lucide-react";
 import { useCampaign } from "@/lib/contexts/CampaignContext";
-import { cancelExplorationRoomChoice, endMapClassSession, getActiveExplorationMap, getExplorationRoomChoice, startExplorationRoomChoice, startMapClassSession } from "@/app/actions/exploration";
+import { useVisiblePolling } from "@/lib/hooks/useVisiblePolling";
+import { cancelExplorationRoomChoice, endMapClassSession, getActiveExplorationMap, getCampaignOrbState, getExplorationRoomChoice, startExplorationRoomChoice, startMapClassSession } from "@/app/actions/exploration";
 
 type RoomChoice = {id:string;mapId:string;roomId:string;title:string;description:string;options:Array<{id:string;label:string;targetRoomId:string}>}
 
@@ -40,40 +41,23 @@ export function CampaignOrb() {
     previousPath.current = pathname;
   }, [isExploring, pathname]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const refreshMap = async () => {
-      try {
-        const location = await getActiveExplorationMap();
-        if (!cancelled) setActiveMap(location);
-      } catch {
-        if (!cancelled) setActiveMap(null);
-      }
-    };
-    if (hasCampaign && activeCampaign?.isCampaignActive) {
-      void refreshMap();
-      const timer = setInterval(() => void refreshMap(), 3_000);
-      return () => { cancelled = true; clearInterval(timer); };
+  const refreshCampaignState = useCallback(async () => {
+    try {
+      const state = await getCampaignOrbState()
+      setActiveMap(state.location)
+      setRoomChoice(state.choice)
+    } catch {
+      setActiveMap(null)
+      setRoomChoice(null)
     }
-    setActiveMap(null);
-    return () => { cancelled = true; };
-  }, [activeCampaign?.id, activeCampaign?.isCampaignActive, hasCampaign]);
+  }, [])
+  useVisiblePolling(refreshCampaignState, 10_000, hasCampaign && !!activeCampaign?.isCampaignActive)
 
   useEffect(() => {
-    let cancelled = false
-    const refreshChoice = async () => {
-      try {
-        const choice = await getExplorationRoomChoice()
-        if (!cancelled) setRoomChoice(choice)
-      } catch {
-        if (!cancelled) setRoomChoice(null)
-      }
-    }
-    if (!hasCampaign || !activeCampaign?.isCampaignActive) { setRoomChoice(null); return }
-    void refreshChoice()
-    const timer = setInterval(() => void refreshChoice(), 2500)
-    return () => { cancelled = true; clearInterval(timer) }
-  }, [activeCampaign?.id, activeCampaign?.isCampaignActive, hasCampaign])
+    if (hasCampaign && activeCampaign?.isCampaignActive) return
+    setActiveMap(null)
+    setRoomChoice(null)
+  }, [activeCampaign?.isCampaignActive, hasCampaign])
 
   if (!hasCampaign || !activeCampaign?.isCampaignActive) return null;
 

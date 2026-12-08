@@ -138,6 +138,11 @@ export async function listExplorationMaps() {
   }
 }
 
+export async function getCampaignOrbState() {
+  const [location, choice] = await Promise.all([getActiveExplorationMap(), getExplorationRoomChoice()])
+  return { location, choice }
+}
+
 export async function getActiveExplorationMap() {
   const m = await activeMembership()
   const [state] = await prisma.$queryRaw<Array<{ currentMapId: string | null; currentRoomId: string | null }>>`SELECT "currentMapId","currentRoomId" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} LIMIT 1`

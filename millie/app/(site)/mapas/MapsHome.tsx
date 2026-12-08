@@ -10,6 +10,7 @@ import { createExplorationMap, deleteExplorationMap, listExplorationMaps, setExp
 import type { ExplorationMapRecord } from '@/lib/types/exploration'
 import PlayerExplore from './PlayerExplore'
 import { useMapDialog } from '@/componentes/mapas/useMapDialog'
+import { useVisiblePolling } from '@/lib/hooks/useVisiblePolling'
 
 export default function MapsHome() {
   const { isMaster, hasCampaign, loading: contextLoading } = useCampaign()
@@ -50,13 +51,7 @@ export default function MapsHome() {
     }
   }
   
-  useEffect(() => {
-    if (!contextLoading && hasCampaign && isMaster) {
-      void refresh()
-      const timer = setInterval(() => void refresh(), 8_000)
-      return () => clearInterval(timer)
-    }
-  }, [contextLoading, hasCampaign, isMaster])
+  useVisiblePolling(refresh, 8_000, !contextLoading && hasCampaign && isMaster)
 
   async function create() {
     const mapName = newMapName.trim()

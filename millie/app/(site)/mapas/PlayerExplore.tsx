@@ -7,6 +7,7 @@ import { ArrowDown, Compass, LoaderCircle, Smartphone, Sparkles, X } from 'lucid
 import type { CSSProperties } from 'react'
 import { PrimaryButton } from '@/componentes/PrimaryButton'
 import { useMapDialog } from '@/componentes/mapas/useMapDialog'
+import { useVisiblePolling } from '@/lib/hooks/useVisiblePolling'
 import { answerMapClass, chooseExplorationRoom, chooseExplorationSceneOption, closeExplorationInteraction, discoverExplorationObject, getExplorationRoomChoice, getPlayerExplorationSnapshot, heartbeatExplorationPresence, moveExplorationGroup } from '@/app/actions/exploration'
 import type { MapSceneOption, PublicDoor, PublicObject } from '@/lib/types/exploration'
 
@@ -95,11 +96,7 @@ export default function PlayerExplore() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível carregar a exploração') }
   }, [previewMapId, previewRoomId])
 
-  useEffect(() => {
-    void refresh()
-    const timer = setInterval(() => void refresh(), 3000)
-    return () => clearInterval(timer)
-  }, [refresh])
+  useVisiblePolling(refresh, 5000)
 
   useEffect(() => {
     const mapId = snapshot?.map?.id

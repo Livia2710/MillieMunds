@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useCallback, useRef, useState, useTransition } from 'react'
 import MillieModal from '@/componentes/ui/MillieModal'
 import MillieSelect from '@/componentes/ui/MillieSelect'
 import MillieTextarea from '@/componentes/ui/MillieTextarea'
 import { PrimaryButton } from '@/componentes/PrimaryButton'
 import { initiateTarotReading, completeTarotReading, getMasterPendingReading } from '@/app/actions/tarot'
-import { useEffect } from 'react'
+import { useVisiblePolling } from '@/lib/hooks/useVisiblePolling'
 import { useToast } from '@/componentes/ui/ToastProvider'
 
 type Props = {
@@ -27,6 +27,7 @@ type Step = 'configurar' | 'aguardando_jogador' | 'definir_sacrificio' | 'conclu
 
 export default function IniciarLeituraModal({ isOpen, onClose, characterId, characterName }: Props) {
   const toast = useToast()
+  const pollingErrorShown = useRef(false)
   const [step, setStep]                   = useState<Step>('configurar')
   const [readingType, setReadingType]     = useState<'COMUM' | 'PROFUNDA'>('COMUM')
   const [question, setQuestion]           = useState('')
@@ -38,30 +39,25 @@ export default function IniciarLeituraModal({ isOpen, onClose, characterId, char
   const [error, setError]                 = useState('')
   const [isPending, startTransition]      = useTransition()
 
-  // polling — aguarda jogador revelar cartas
-  useEffect(() => {
+  // Polling pausado enquanto a aba não está visível.
+  const pollPendingReading = useCallback(async () => {
     if (step !== 'aguardando_jogador' || !drawId) return
-
-    let hasShownPollingError = false
-    const interval = setInterval(async () => {
-      try {
-        const draw = await getMasterPendingReading(characterId)
-        if (draw && draw.id === drawId && draw.status === 'cartas_reveladas') {
-          setRevealedCards(draw.cards)
-          setHadJoker(draw.hadJoker)
-          setStep('definir_sacrificio')
-          clearInterval(interval)
-        }
-      } catch (err: unknown) {
-        if (!hasShownPollingError) {
-          hasShownPollingError = true
-          toast.error(err instanceof Error ? err.message : 'Não foi possível verificar a leitura pendente.')
-        }
+    try {
+      const draw = await getMasterPendingReading(characterId)
+      pollingErrorShown.current = false
+      if (draw && draw.id === drawId && draw.status === 'cartas_reveladas') {
+        setRevealedCards(draw.cards)
+        setHadJoker(draw.hadJoker)
+        setStep('definir_sacrificio')
       }
-    }, 3000)
-
-    return () => clearInterval(interval)
+    } catch (err: unknown) {
+      if (!pollingErrorShown.current) {
+        pollingErrorShown.current = true
+        toast.error(err instanceof Error ? err.message : 'Não foi possível verificar a leitura pendente.')
+      }
+    }
   }, [step, drawId, characterId, toast])
+  useVisiblePolling(pollPendingReading, 3000, step === 'aguardando_jogador' && !!drawId)
 
   function handleClose() {
     setStep('configurar')

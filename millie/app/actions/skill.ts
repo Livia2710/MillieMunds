@@ -397,7 +397,7 @@ export async function registerInnateSkillUse(raceSkillId: string, characterId: s
     where: { id: characterId, campaignId: membership.campaignId, playerId: userId },
     include: { race: { include: { skills: { where: { id: raceSkillId } } } } },
   })
-  if (!character || !character.race.skills[0]) throw new Error('Habilidade inata nÃ£o encontrada')
+  if (!character || !character.race.skills[0]) throw new Error('Habilidade inata não encontrada')
 
   const raceSkill = character.race.skills[0]
   const requiredLevel = Math.max(raceSkill.levelRequired, calcFirstSkillUnlock(character.birthRank))

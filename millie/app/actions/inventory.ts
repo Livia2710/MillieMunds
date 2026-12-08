@@ -112,7 +112,7 @@ export async function unlockItem(itemId: string) {
     where: { id: itemId, campaignId: membership.campaignId },
     select: { id: true },
   })
-  if (!item) throw new Error('Item nÃ£o encontrado nesta campanha')
+  if (!item) throw new Error('Item não encontrado nesta campanha')
 
   await prisma.inventoryItem.update({
     where: { id: item.id },
@@ -125,7 +125,7 @@ export async function unlockItem(itemId: string) {
 /** Entrega a pilha inteira de um item a um personagem de jogador da campanha ativa. */
 export async function assignInventoryItem(itemId: string, characterId: string | null) {
   const session = await auth()
-  if (!session?.user?.id) throw new Error('NÃ£o autenticado')
+  if (!session?.user?.id) throw new Error('Não autenticado')
 
   const membership = await prisma.campaignMember.findFirst({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
@@ -137,7 +137,7 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
     where: { id: itemId, campaignId: membership.campaignId },
     select: { id: true, name: true, ownerId: true },
   })
-  if (!item) throw new Error('Item nÃ£o encontrado nesta campanha')
+  if (!item) throw new Error('Item não encontrado nesta campanha')
 
   let recipientId: string | null = null
   let recipientCharacterName = ''
@@ -146,13 +146,13 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
       where: { id: characterId, campaignId: membership.campaignId, playerId: { not: null } },
       select: { playerId: true, name: true },
     })
-    if (!character?.playerId) throw new Error('Personagem de jogador nÃ£o encontrado nesta campanha')
+    if (!character?.playerId) throw new Error('Personagem de jogador não encontrado nesta campanha')
 
     const playerMembership = await prisma.campaignMember.findFirst({
       where: { campaignId: membership.campaignId, userId: character.playerId, role: 'PLAYER', active: true },
       select: { id: true },
     })
-    if (!playerMembership) throw new Error('O personagem nÃ£o pertence a um jogador da campanha')
+    if (!playerMembership) throw new Error('O personagem não pertence a um jogador da campanha')
     recipientId = character.playerId
     recipientCharacterName = character.name
   }
@@ -181,7 +181,7 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
 
 export async function transferInventoryItem(itemId: string, characterId: string | null, quantity: number, force = false) {
   const session = await auth()
-  if (!session?.user?.id) throw new Error('NÃ£o autenticado')
+  if (!session?.user?.id) throw new Error('Não autenticado')
 
   const membership = await prisma.campaignMember.findFirst({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
@@ -193,12 +193,12 @@ export async function transferInventoryItem(itemId: string, characterId: string 
     where: { id: itemId, campaignId: membership.campaignId },
     include: { chapters: true },
   })
-  if (!item) throw new Error('Item nÃ£o encontrado nesta campanha')
+  if (!item) throw new Error('Item não encontrado nesta campanha')
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > item.quantity) {
-    throw new Error('Quantidade invÃ¡lida para transferÃªncia')
+    throw new Error('Quantidade inválida para transferência')
   }
   if (item.category === 'livro' && quantity !== item.quantity) {
-    throw new Error('Livros sÃ³ podem ser transferidos por inteiro')
+    throw new Error('Livros só podem ser transferidos por inteiro')
   }
 
   let recipientId: string | null = null
@@ -208,12 +208,12 @@ export async function transferInventoryItem(itemId: string, characterId: string 
       where: { id: characterId, campaignId: membership.campaignId, playerId: { not: null } },
       select: { playerId: true, name: true },
     })
-    if (!character?.playerId) throw new Error('Personagem de jogador nÃ£o encontrado nesta campanha')
+    if (!character?.playerId) throw new Error('Personagem de jogador não encontrado nesta campanha')
     const playerMembership = await prisma.campaignMember.findFirst({
       where: { campaignId: membership.campaignId, userId: character.playerId, role: 'PLAYER', active: true },
       select: { id: true },
     })
-    if (!playerMembership) throw new Error('O personagem nÃ£o pertence a um jogador da campanha')
+    if (!playerMembership) throw new Error('O personagem não pertence a um jogador da campanha')
     recipientId = character.playerId
     recipientCharacterName = character.name
   }

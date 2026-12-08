@@ -80,13 +80,30 @@ export async function getCharactersByActiveCampaign() {
       })
     : []
   const favorByPair = new Map(favors.map(row => [`${row.sourceCharacterId}:${row.targetCharacterId}`, row.value]))
-  return characters.map((char) => ({
-    ...formatCharacter(char, items, currencyById.get(char.id) ?? 100),
-    favorByCharacter: ownCharacters.map(own => ({
-      characterName: own.name,
-      category: getFavorCategory(char.category as CharacterCategory, favorByPair.get(`${char.id}:${own.id}`) ?? 0),
-    })),
-  }))
+  return characters.map((char) => {
+    const formatted = formatCharacter(char, items, currencyById.get(char.id) ?? 100)
+    if (membership.role === 'PLAYER' && char.playerId !== session.user.id) {
+      return {
+        id: formatted.id,
+        name: formatted.name,
+        image: formatted.image,
+        portraitImage: formatted.portraitImage,
+        rank: formatted.rank,
+        element: formatted.element,
+        race: formatted.race,
+        worldSlug: formatted.worldSlug,
+        category: formatted.category,
+      }
+    }
+
+    return {
+      ...formatted,
+      favorByCharacter: ownCharacters.map(own => ({
+        characterName: own.name,
+        category: getFavorCategory(char.category as CharacterCategory, favorByPair.get(`${char.id}:${own.id}`) ?? 0),
+      })),
+    }
+  })
 }
 
 export async function getCharacterById(id: string) {

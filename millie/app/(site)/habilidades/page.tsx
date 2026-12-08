@@ -5,6 +5,7 @@ import { getCharactersByActiveCampaign } from '@/app/actions/character'
 import HabilidadesPageClient from '@/componentes/habilidades/HabilidadesPageClient'
 import { auth } from '@/auth'
 import { isAdminEmail } from '@/lib/authorization'
+import type { ProfileCharacter } from '@/lib/types/profile'
 
 export default async function HabilidadesPage() {
   const session = await auth()
@@ -18,7 +19,7 @@ export default async function HabilidadesPage() {
   }
 
   if (isMaster) {
-    const characters = await getCharactersByActiveCampaign()
+    const characters = await getCharactersByActiveCampaign() as ProfileCharacter[]
     return (
       <HabilidadesPageClient
         isMaster={true}

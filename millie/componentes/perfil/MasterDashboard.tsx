@@ -29,6 +29,7 @@ export default function MasterDashboard() {
 
   useEffect(() => {
     getCharactersByActiveCampaign()
+      .then((data) => data as ProfileCharacter[])
       .then((data) => setCharacters(data.map(char => ({
         ...char,
         year: 'year' in char ? char.year : undefined,

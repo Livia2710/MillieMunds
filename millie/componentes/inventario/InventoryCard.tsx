@@ -74,7 +74,7 @@ export default function InventoryCard({ item, onAssign }: InventoryCardProps) {
                 <BookCover book={item} hideText={true} isLocked={item.isLocked} forceReveal={isMaster} />
               </div>
             ) : item.image && !hideContent ? (
-              <Image src={item.image} alt={item.name} width={140} height={140} className="h-[68%] w-[68%] object-contain" priority />
+              <Image src={item.image} alt={item.name} width={140} height={140} className="h-[68%] w-[68%] object-contain" />
             ) : (
               <span className="px-2 text-center font-title text-[10px] uppercase tracking-wider text-bege-medio/40">
                 {hideContent ? "?????" : item.name}

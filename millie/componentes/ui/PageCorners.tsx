@@ -29,6 +29,7 @@ export function PageCorner({ position, hierarchy = 1, className = '' }: PageCorn
       aria-hidden="true"
       width={512}
       height={512}
+      sizes="(min-width: 768px) 100px, 76px"
       className={`pointer-events-none absolute ${positionClasses[position]} ${className}`}
     />
   )

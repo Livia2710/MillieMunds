@@ -35,10 +35,6 @@ function safeWorld<T extends { chapters: { content: string }[] }>(world: T): T {
   return { ...world, chapters: world.chapters.map((chapter) => ({ ...chapter, content: sanitizeRichContent(chapter.content) })) } as T
 }
 
-async function draftWorldIds(campaignId: string) {
-  const rows = await prisma.$queryRaw<Array<{ id: string }>>`SELECT \"id\" FROM \"World\" WHERE \"campaignId\" = ${campaignId} AND \"isDraft\" = true`
-  return new Set(rows.map((row) => row.id))
-}
 
 export async function getWorldsByActiveCampaign() {
   const session = await auth()
@@ -56,17 +52,14 @@ export async function getWorldsByActiveCampaign() {
 export async function getWorldsForMasterPanel() {
   const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const worlds = await prisma.world.findMany({ where: { campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } }, orderBy: { name: 'asc' } })
-  const [drafts, layouts] = await Promise.all([draftWorldIds(membership.campaignId), prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "World" WHERE "campaignId" = ${membership.campaignId}`])
-  const layoutById = new Map(layouts.map((layout) => [layout.id, layout]))
-  return worlds.map((world) => safeWorld({ ...world, ...layoutById.get(world.id), isDraft: drafts.has(world.id) }))
+  return worlds.map((world) => safeWorld(world))
 }
 
 export async function getWorldForEditor(worldId: string) {
   const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } } })
   if (!world) return null
-  const [drafts, layouts] = await Promise.all([draftWorldIds(membership.campaignId), prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "World" WHERE "id" = ${world.id}`])
-  return safeWorld({ ...world, ...layouts[0], isDraft: drafts.has(world.id) })
+  return safeWorld(world)
 }
 
 export async function unlockWorld(worldId: string) {

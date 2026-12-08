@@ -3,7 +3,7 @@
 import { auth } from '@/auth'
 import { isAdminEmail } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
-import { Prisma, type BaseRank, type RacePath } from '@/lib/generated/prisma'
+import type { BaseRank, RacePath } from '@/lib/generated/prisma'
 import { revalidatePath } from 'next/cache'
 import type { CharacterElement, CharacterCategory } from '@/lib/types/character'
 import type { ProfileCharacter } from '@/lib/types/profile'
@@ -76,15 +76,13 @@ export async function getCharactersByActiveCampaign() {
     ? await prisma.character.findMany({ where: { campaignId: membership.campaignId }, include: { race: true, skills: true } })
     : ownCharacters
   const profileItems = items
-  const profileIds = isMaster ? visibleCharacters.map((character) => character.id) : ownIds
-  const [currencies, favors] = await Promise.all([
-    profileIds.length ? prisma.$queryRaw<Array<{id:string;currency:number}>>`SELECT "id", "currency" FROM "Character" WHERE "id" IN (${Prisma.join(profileIds)})` : Promise.resolve([]),
+  const [favors] = await Promise.all([
     ownIds.length ? prisma.characterAffinity.findMany({
       where: { campaignId: membership.campaignId, targetCharacterId: { in: ownIds } },
       select: { sourceCharacterId: true, targetCharacterId: true, value: true },
     }) : Promise.resolve([]),
   ])
-  const currencyById = new Map(currencies.map(row => [row.id, row.currency]))
+  const currencyById = new Map(fullCharacters.map((character) => [character.id, character.currency]))
   const favorByPair = new Map(favors.map(row => [`${row.sourceCharacterId}:${row.targetCharacterId}`, row.value]))
   const ownById = new Map(fullCharacters.map((character) => [character.id, character]))
 
@@ -136,8 +134,7 @@ export async function getCharacterById(id: string) {
 
   if (!char || membership.role !== 'MASTER') return null
   const items = char.campaign.items
-  const currencies = await prisma.$queryRaw<Array<{currency:number}>>`SELECT "currency" FROM "Character" WHERE "id" = ${char.id}`
-  return formatCharacter(char, items, currencies[0]?.currency ?? 100)
+  return formatCharacter(char, items, char.currency ?? 100)
 }
 
 export async function getMyCharacter() {
@@ -162,8 +159,7 @@ export async function getMyCharacter() {
   })
 
   if (!char) return null
-  const currencies = await prisma.$queryRaw<Array<{currency:number}>>`SELECT "currency" FROM "Character" WHERE "id" = ${char.id}`
-  return formatCharacter(char, char.campaign.items.filter((item) => !item.isLocked), currencies[0]?.currency ?? 100)
+  return formatCharacter(char, char.campaign.items.filter((item) => !item.isLocked), char.currency ?? 100)
 }
 
 export async function unlockCharacter(characterId: string) {
@@ -467,8 +463,6 @@ export async function getMasterPageData() {
   if (!membership) return null
 
   const { campaign } = membership
-  const currencyRows = await prisma.$queryRaw<Array<{id:string;currency:number}>>`SELECT "id", "currency" FROM "Character" WHERE "campaignId" = ${campaign.id}`
-  const currencyById = new Map(currencyRows.map(row => [row.id, row.currency]))
 
   const characters = campaign.characters.map((char) => ({
     id:            char.id,
@@ -495,7 +489,7 @@ export async function getMasterPageData() {
     tarotDraws:       char.tarotDraws,
     pv:               char.pv,
     pvMax:            char.pvMax,
-    currency:         currencyById.get(char.id) ?? 100,
+    currency:         char.currency ?? 100,
     xp:               char.xp,
     maxXp:            char.maxXp,
     unspentAttributePoints: char.unspentAttributePoints,

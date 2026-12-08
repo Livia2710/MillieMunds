@@ -73,10 +73,11 @@ export async function getSystemTestContext() {
       select: { id: true, name: true, agilidade: true, inteligencia: true, forca: true, vigor: true, sorte: true, level: true, pv: true, pvMax: true, birthRank: true, rankLosses: true, conditions: { where: { removedAt: null }, select: { type: true } }, race: { select: { isCorrupted: true } } },
     orderBy: { name: 'asc' },
   })
-  const equipment = characters.length ? (await Promise.all(characters.map(character => membership.role === 'PLAYER'
-    ? prisma.$queryRaw<Array<{id:string;name:string;ownerId:string|null;equipmentType:string|null;equipmentSubtype:string|null;rarity:string;equipmentDurability:number|null;equipmentMaxDurability:number|null;equipmentEffects:unknown}>>`SELECT "id", "name", "ownerId", "equipmentType", "equipmentSubtype", "rarity", "equipmentDurability", "equipmentMaxDurability", "equipmentEffects" FROM "InventoryItem" WHERE "campaignId" = ${membership.campaignId} AND "category" = 'equipamento' AND "ownerId" = ${character.id} AND "isLocked" = false ORDER BY "name" ASC`
-    : prisma.$queryRaw<Array<{id:string;name:string;ownerId:string|null;equipmentType:string|null;equipmentSubtype:string|null;rarity:string;equipmentDurability:number|null;equipmentMaxDurability:number|null;equipmentEffects:unknown}>>`SELECT "id", "name", "ownerId", "equipmentType", "equipmentSubtype", "rarity", "equipmentDurability", "equipmentMaxDurability", "equipmentEffects" FROM "InventoryItem" WHERE "campaignId" = ${membership.campaignId} AND "category" = 'equipamento' AND "ownerId" = ${character.id} ORDER BY "name" ASC`
-  ))).flat() : []
+  const equipment = characters.length ? (await Promise.all(characters.map(character => prisma.inventoryItem.findMany({
+    where: { campaignId: membership.campaignId, category: 'equipamento', ownerId: character.id, ...(membership.role === 'PLAYER' ? { isLocked: false } : {}) },
+    select: { id: true, name: true, ownerId: true, equipmentType: true, equipmentSubtype: true, rarity: true, equipmentDurability: true, equipmentMaxDurability: true, equipmentEffects: true },
+    orderBy: { name: 'asc' },
+  })))).flat() : []
   return { role: membership.role, characters: characters.map(character => {
     const rank = calcCurrentRank(character.level, character.birthRank, character.race.isCorrupted, character.rankLosses)
     const attributeMax = getRankMax(rank)
@@ -157,9 +158,9 @@ export async function performSystemTest(data: { characterId: string; attribute: 
     let shieldBonus = 0
     if (data.shieldItemId) {
       if (data.attribute !== 'vigor') throw new Error('O bônus de escudo só vale no teste de bloqueio com Vigor')
-      const shields = await tx.$queryRaw<Array<{rarity:string;equipmentDurability:number|null}>>`SELECT "rarity", "equipmentDurability" FROM "InventoryItem" WHERE "id" = ${data.shieldItemId} AND "campaignId" = ${membership.campaignId} AND "ownerId" = ${current.id} AND "category" = 'equipamento' AND "equipmentType" = 'escudo' LIMIT 1`
-      if (!shields[0]) throw new Error('O escudo selecionado não pertence a este personagem')
-      shieldBonus = getShieldBlockBonus(shields[0].rarity, shields[0].equipmentDurability === 0)
+      const shield = await tx.inventoryItem.findFirst({ where: { id: data.shieldItemId, campaignId: membership.campaignId, ownerId: current.id, category: 'equipamento', equipmentType: 'escudo' }, select: { rarity: true, equipmentDurability: true } })
+      if (!shield) throw new Error('O escudo selecionado não pertence a este personagem')
+      shieldBonus = getShieldBlockBonus(shield.rarity, shield.equipmentDurability === 0)
     }
     const effectiveScore = Math.max(1, chosen.adjustedScore + shieldBonus)
     let opponent: { id: string; name: string; level: number } | null = null

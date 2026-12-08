@@ -86,33 +86,16 @@ function safeBook<T extends { chapters: { content: string }[] }>(book: T): T {
   return { ...book, chapters: book.chapters.map((chapter) => ({ ...chapter, content: sanitizeRichContent(chapter.content) })) } as T
 }
 
-async function draftBookIds(campaignId: string) {
-  const rows = await prisma.$queryRaw<Array<{ id: string }>>`SELECT \"id\" FROM \"InventoryItem\" WHERE \"campaignId\" = ${campaignId} AND \"isDraft\" = true`
-  return new Set(rows.map((row) => row.id))
-}
 
 export async function getItemsByActiveCampaign() {
   const session = await auth()
   if (!session?.user?.id) return []
-
   const membership = await getActiveMembership(session.user.id)
   if (!membership) return []
-  const [campaignItems, drafts, layouts] = await Promise.all([
-    prisma.inventoryItem.findMany({ where: { campaignId: membership.campaignId } }),
-    draftBookIds(membership.campaignId),
-    prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "InventoryItem" WHERE "campaignId" = ${membership.campaignId} AND "category" = 'livro'`,
-  ])
-  const equipmentRows = await prisma.$queryRaw<Array<{id:string;equipmentType:string|null;equipmentSubtype:string|null;equipmentEffects:unknown;equipmentDurability:number|null;equipmentMaxDurability:number|null}>>`SELECT "id", "equipmentType", "equipmentSubtype", "equipmentEffects", "equipmentDurability", "equipmentMaxDurability" FROM "InventoryItem" WHERE "campaignId" = ${membership.campaignId} AND "category" = 'equipamento'`
-  const equipmentById = new Map(equipmentRows.map(row => [row.id, row]))
-  const consumables = await prisma.$queryRaw<Array<{id:string;consumableType:string|null}>>`SELECT "id", "consumableType" FROM "InventoryItem" WHERE "campaignId" = ${membership.campaignId} AND "category" = 'consumivel'`
-  const consumableById = new Map(consumables.map(row => [row.id, row]))
-  const layoutById = new Map(layouts.map((layout) => [layout.id, layout]))
-  const items = campaignItems.filter((item) => !drafts.has(item.id)).map((item) => {
-    const equipment = equipmentById.get(item.id)
-    const enriched = equipment ? { ...item, ...equipment } : consumableById.has(item.id) ? { ...item, ...consumableById.get(item.id) } : item
-    return item.category === 'livro' ? { ...enriched, ...layoutById.get(item.id), isDraft: false, chapters: [] } : enriched
+  const items = await prisma.inventoryItem.findMany({
+    where: { campaignId: membership.campaignId, isDraft: false },
   })
-  return membership.role === 'MASTER' ? items : items.filter((item) => !item.isLocked)
+  return membership.role === 'MASTER' ? items.map((item) => item.category === 'livro' ? { ...item, chapters: [] } : item) : items.filter((item) => !item.isLocked).map((item) => item.category === 'livro' ? { ...item, chapters: [] } : item)
 }
 
 export async function unlockItem(itemId: string) {
@@ -528,9 +511,7 @@ export async function getBooksForMasterPanel() {
     include: { chapters: { orderBy: { order: 'asc' } } },
     orderBy: { name: 'asc' },
   })
-  const [drafts, layouts] = await Promise.all([draftBookIds(membership.campaignId), prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "InventoryItem" WHERE "campaignId" = ${membership.campaignId} AND "category" = 'livro'`])
-  const layoutById = new Map(layouts.map((layout) => [layout.id, layout]))
-  return books.map((book) => safeBook({ ...book, ...layoutById.get(book.id), isDraft: drafts.has(book.id) }))
+  return books.map((book) => safeBook(book))
 }
 
 export async function getBookForEditor(itemId: string) {
@@ -540,8 +521,7 @@ export async function getBookForEditor(itemId: string) {
     include: { chapters: { orderBy: { order: 'asc' } } },
   })
   if (!book) return null
-  const [drafts, layouts] = await Promise.all([draftBookIds(membership.campaignId), prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "InventoryItem" WHERE "id" = ${book.id}`])
-  return safeBook({ ...book, ...layouts[0], isDraft: drafts.has(book.id) })
+  return safeBook(book)
 }
 
 export async function updateInventoryBook(itemId: string, data: {
@@ -614,24 +594,19 @@ export async function getItemBySlug(slug: string) {
   if (!membership) return null
 
   const item = await prisma.inventoryItem.findFirst({
-    where: { slug, campaignId: membership.campaignId },
+    where: { slug, campaignId: membership.campaignId, isDraft: false },
     include: { chapters: { orderBy: { order: 'asc' } } },
   })
   if (!item || (membership.role !== 'MASTER' && item.isLocked)) return null
-  const draftRows = await prisma.$queryRaw<Array<{ isDraft: boolean }>>`SELECT \"isDraft\" FROM \"InventoryItem\" WHERE \"id\" = ${item.id}`
-  if (draftRows[0]?.isDraft) return null
   if (item.category === 'equipamento') {
-    const equipment = await prisma.$queryRaw<Array<{equipmentType:string|null;equipmentSubtype:string|null;equipmentEffects:unknown;equipmentDurability:number|null;equipmentMaxDurability:number|null}>>`SELECT "equipmentType", "equipmentSubtype", "equipmentEffects", "equipmentDurability", "equipmentMaxDurability" FROM "InventoryItem" WHERE "id" = ${item.id}`
-    return { ...item, ...equipment[0], viewerRole: membership.role }
+    return { ...item, viewerRole: membership.role }
   }
   if (item.category === 'consumivel') {
-    const consumable = await prisma.$queryRaw<Array<{consumableType:string|null}>>`SELECT "consumableType" FROM "InventoryItem" WHERE "id" = ${item.id}`
     const canUseConsumable = membership.role === 'MASTER' || (!!item.ownerId && !!(await prisma.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId, playerId: session.user.id }, select: { id: true } })))
-    return { ...item, ...consumable[0], viewerRole: membership.role, canUseConsumable }
+    return { ...item, viewerRole: membership.role, canUseConsumable }
   }
   if (item.category !== 'livro') return item
-  const layouts = await prisma.$queryRaw<Array<{pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "InventoryItem" WHERE "id" = ${item.id}`
-  return safeBook({ ...item, ...layouts[0], isDraft: false })
+  return safeBook(item)
 }
 
 export async function changeEquipmentDurability(itemId: string, action: 'wear' | 'repair' | 'replace') {

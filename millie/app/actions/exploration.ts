@@ -160,8 +160,8 @@ export async function getExplorationAssets() {
   const m=await activeMembership('MASTER')
   const [maps,items, allItems]=await Promise.all([
     prisma.$queryRaw<Array<{id:string;name:string;rooms:unknown;isPublished:boolean;isEditing:boolean}>>`SELECT "id","name","rooms","floors","isPublished","isEditing" FROM "ExplorationMap" WHERE "campaignId"=${m.campaignId} ORDER BY "createdAt" DESC`,
-    prisma.$queryRaw<Array<{id:string;name:string;category:string;image:string|null}>>`SELECT "id","name","category","image" FROM "InventoryItem" WHERE "campaignId"=${m.campaignId} AND "ownerId" IS NULL AND "isLocked"=false AND "isDraft"=false ORDER BY "name"`,
-    prisma.$queryRaw<Array<{ id: string; name: string }>>`SELECT "id","name" FROM "InventoryItem" WHERE "campaignId"=${m.campaignId} AND "isDraft"=false ORDER BY "name"`,
+    prisma.inventoryItem.findMany({ where: { campaignId: m.campaignId, ownerId: null, isLocked: false, isDraft: false }, select: { id: true, name: true, category: true, image: true }, orderBy: { name: 'asc' } }),
+    prisma.inventoryItem.findMany({ where: { campaignId: m.campaignId, isDraft: false }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
   ])
   const characters=await prisma.character.findMany({where:{campaignId:m.campaignId},select:{id:true,name:true,image:true,portraitImage:true,category:true},orderBy:{name:'asc'}})
   return {maps:maps.map(mapRecord),items, allItems, characters}
@@ -417,9 +417,8 @@ export async function discoverExplorationObject(mapId: string, roomId: string, o
       if (!characterId) throw new Error('Escolha um personagem para receber o item')
       const character = await tx.character.findFirst({ where: { id: characterId, campaignId: m.campaignId, playerId: m.userId }, include: { race: true } })
       if (!character) throw new Error('Personagem inválido para esta campanha')
-      const item = await tx.inventoryItem.findFirst({ where: { id: object.inventoryItemId, campaignId: m.campaignId, ownerId: null, isLocked: false } })
-      const [draft] = await tx.$queryRaw<Array<{ isDraft: boolean }>>`SELECT "isDraft" FROM "InventoryItem" WHERE "id"=${object.inventoryItemId} LIMIT 1`
-      if (!item || draft?.isDraft) throw new Error('Este item não está mais disponível no inventário do Mestre')
+      const item = await tx.inventoryItem.findFirst({ where: { id: object.inventoryItemId, campaignId: m.campaignId, ownerId: null, isLocked: false, isDraft: false } })
+      if (!item) throw new Error('Este item não está mais disponível no inventário do Mestre')
       itemName = item.name
 
       const owned = await tx.inventoryItem.findMany({ where: { campaignId: m.campaignId, ownerId: character.id }, select: { id: true, name: true } })

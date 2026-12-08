@@ -5,7 +5,6 @@ import { ELEMENT_ICON_PATHS, ELEMENT_NAMES } from "@/lib/catalogs";
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { ArrowLeft } from "lucide-react";
 import MillieModal from "@/componentes/ui/MillieModal";
 import MillieInput from "@/componentes/ui/MillieInput";

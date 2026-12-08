@@ -1,7 +1,5 @@
 'use client'
-/* eslint-disable react-hooks/set-state-in-effect */
-
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { BookOpen, Compass, Plus, Trash2, Edit3, Eye, LoaderCircle, EyeOff} from 'lucide-react'

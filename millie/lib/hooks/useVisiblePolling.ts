@@ -4,7 +4,10 @@ import { useEffect, useRef } from 'react'
 
 export function useVisiblePolling(callback: () => void | Promise<void>, intervalMs: number, enabled = true) {
   const callbackRef = useRef(callback)
-  callbackRef.current = callback
+
+  useEffect(() => {
+    callbackRef.current = callback
+  }, [callback])
 
   useEffect(() => {
     if (!enabled) return

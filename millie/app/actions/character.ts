@@ -5,12 +5,9 @@ import { isAdminEmail } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import type { BaseRank, RacePath } from '@/lib/generated/prisma'
 import { revalidatePath } from 'next/cache'
-import type { CharacterElement, CharacterCategory } from '@/lib/types/character'
-import type { ProfileCharacter } from '@/lib/types/profile'
 import { calcCurrentRank, calcXpToNextLevel, calcFirstSkillUnlock, getRankMax } from '@/lib/utils/rank'
 import { oneOf, validatedInteger, validatedText, validateImageUrl } from '@/lib/validation'
 import { createUserNotification } from '@/lib/notifications'
-import { getFavorCategory } from '@/lib/utils/favor'
 import { applyRaceAttributeModifiers } from '@/lib/utils/raceTraits'
 
 // ─── queries ──────────────────────────────────────────────

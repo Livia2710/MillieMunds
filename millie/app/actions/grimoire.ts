@@ -1,7 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
-import { isAdminEmail, requireAdmin } from '@/lib/authorization'
+import { getActiveMembership, isAdminEmail, requireActiveMembership, requireAdmin, requireUserId } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { calcCurrentRank } from '@/lib/utils/rank'
 import { GRIMOIRE_ELEMENTS, type GrimoireData } from '@/lib/types/grimoire'
@@ -15,21 +15,15 @@ const ELEMENT_LABELS: Record<string, string> = {
 const VALID_DEGREES = [1, 2, 3, 4]
 const normalizeElement = (value: string) => value.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
-type Membership = { campaignId: string; role: 'MASTER' | 'PLAYER'; userId: string }
-
-async function getMembership(): Promise<Membership | null> {
+async function currentMembership() {
   const session = await auth()
   if (!session?.user?.id) return null
-  const membership = await prisma.campaignMember.findFirst({
-    where: { userId: session.user.id, active: true, campaign: { archived: false } },
-    select: { campaignId: true, role: true, userId: true },
-  })
-  return membership as Membership | null
+  const membership = await getActiveMembership(session.user.id)
+  return membership ? { ...membership, userId: session.user.id } : null
 }
 
 async function requireMasterCharacter(characterId: string) {
-  const membership = await getMembership()
-  if (!membership || membership.role !== 'MASTER') throw new Error('Apenas o Mestre pode administrar o Grimório.')
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const character = await prisma.character.findFirst({
     where: { id: characterId, campaignId: membership.campaignId },
     include: { race: true },
@@ -39,7 +33,7 @@ async function requireMasterCharacter(characterId: string) {
 }
 
 async function requireReadableCharacter(characterId?: string) {
-  const membership = await getMembership()
+  const membership = await currentMembership()
   if (!membership) return null
   if (membership.role === 'MASTER') {
     if (!characterId) return null
@@ -122,7 +116,7 @@ function effectiveRitual<T extends { overrides: Prisma.JsonValue | null }>(ritua
 async function buildGrimoireData(characterId?: string): Promise<GrimoireData> {
   const session = await auth()
   const isAdmin = isAdminEmail(session?.user?.email)
-  const membership = await getMembership()
+  const membership = await currentMembership()
   const catalogCount = await prisma.ritualCatalogEntry.count()
   if (!membership) {
     const [configRow, catalogRows] = isAdmin ? await Promise.all([
@@ -345,7 +339,7 @@ export async function updateRitualCatalogEntry(ritualId: string, input: {
   name: string; effect: string; pmBase: string; difficulty: string; difficultyModifier: string; affinityXpModifier: string; domainXpMax: number | null
 }) {
   const actorUserId = await requireAdmin()
-  const membership = await getMembership()
+  const membership = await currentMembership()
   const ritual = await prisma.ritualCatalogEntry.findUnique({ where: { id: ritualId } })
   if (!ritual) throw new Error('Ritual não encontrado no catálogo.')
   if (!Number.isSafeInteger(input.domainXpMax) && input.domainXpMax !== null) throw new Error('Limite de Domínio inválido.')
@@ -382,7 +376,7 @@ export async function updateGrimoireConfig(input: {
   repetitionDiminishingRule: Record<string, number> | null
 }) {
   const actorUserId = await requireAdmin()
-  const membership = await getMembership()
+  const membership = await currentMembership()
   const validateXpMap = (label: string, values: Record<string, number> | null) => {
     if (values === null) return
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.values(values).some(value => !Number.isSafeInteger(value) || value < 0)) {

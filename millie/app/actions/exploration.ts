@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
+import { requireActiveMembership, requireUserId } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import type { ExplorationMapRecord, MapFloor, MapRoom, PublicObject } from '@/lib/types/exploration'
 import { calcInventoryCapacity } from '@/lib/utils/inventory'
@@ -12,12 +13,9 @@ import { doorsFor, isOnce, normalizeAccess, validateRoomsGeometry } from '@/lib/
 type Tx = Prisma.TransactionClient
 type MapRow = { id: string; name: string; rooms: unknown; floors?: unknown; isEditing: boolean; isPublished: boolean }
 
-async function member(role?: 'MASTER' | 'PLAYER') {
-  const session = await auth()
-  if (!session?.user?.id) throw new Error('Não autenticado')
-  const result = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true, campaign: { archived: false }, ...(role ? { role } : {}) }, select: { campaignId: true, role: true } })
-  if (!result) throw new Error(role === 'MASTER' ? 'Apenas o Mestre pode editar mapas' : 'Entre em uma campanha para acessar os mapas')
-  return { ...result, userId: session.user.id }
+async function activeMembership(role?: 'MASTER' | 'PLAYER') {
+  const userId = await requireUserId()
+  return { ...await requireActiveMembership(userId, role), userId }
 }
 function checkedRooms(value: unknown): MapRoom[] {
   // 1. Validação inicial do array de salas
@@ -127,7 +125,7 @@ function checkedRooms(value: unknown): MapRoom[] {
 const mapRecord = (row: MapRow) => ({ ...row, rooms: (row.rooms ?? []) as MapRoom[], floors: (row.floors ?? [{id:'ground',name:'Térreo'}]) as MapFloor[] })
 
 export async function listExplorationMaps() {
-  const m = await member()
+  const m = await activeMembership()
   const rows = m.role === 'MASTER'
     ? await prisma.$queryRaw<MapRow[]>`SELECT "id","name","rooms","floors","isEditing","isPublished" FROM "ExplorationMap" WHERE "campaignId"=${m.campaignId} ORDER BY "createdAt" DESC`
     : await prisma.$queryRaw<MapRow[]>`SELECT "id","name","rooms","floors","isEditing","isPublished" FROM "ExplorationMap" WHERE "campaignId"=${m.campaignId} AND "isPublished"=true ORDER BY "createdAt" DESC`
@@ -141,7 +139,7 @@ export async function listExplorationMaps() {
 }
 
 export async function getActiveExplorationMap() {
-  const m = await member()
+  const m = await activeMembership()
   const [state] = await prisma.$queryRaw<Array<{ currentMapId: string | null; currentRoomId: string | null }>>`SELECT "currentMapId","currentRoomId" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} LIMIT 1`
   if (!state?.currentMapId || !state.currentRoomId) return null
   const [map] = await prisma.$queryRaw<Array<{ name: string; rooms: unknown; isPublished:boolean; isEditing:boolean }>>`SELECT "name","rooms","isPublished","isEditing" FROM "ExplorationMap" WHERE "id"=${state.currentMapId} AND "campaignId"=${m.campaignId} LIMIT 1`
@@ -153,13 +151,13 @@ export async function getActiveExplorationMap() {
 }
 
 export async function createExplorationMap(name = 'Novo mapa') {
-  const m = await member('MASTER'); const id = randomUUID(); const clean = name.trim().slice(0,80) || 'Novo mapa'
+  const m = await activeMembership('MASTER'); const id = randomUUID(); const clean = name.trim().slice(0,80) || 'Novo mapa'
   // Raw SQL bypasses Prisma's @updatedAt handling, so provide both timestamps.
   await prisma.$executeRaw`INSERT INTO "ExplorationMap" ("id","campaignId","name","rooms","floors","isEditing","isPublished","createdAt","updatedAt") VALUES (${id},${m.campaignId},${clean},'[]'::jsonb,'[{"id":"ground","name":"Térreo"}]'::jsonb,true,false,NOW(),NOW())`
   revalidatePath('/mapas'); return id
 }
 export async function getExplorationAssets() {
-  const m=await member('MASTER')
+  const m=await activeMembership('MASTER')
   const [maps,items, allItems]=await Promise.all([
     prisma.$queryRaw<Array<{id:string;name:string;rooms:unknown;isPublished:boolean;isEditing:boolean}>>`SELECT "id","name","rooms","floors","isPublished","isEditing" FROM "ExplorationMap" WHERE "campaignId"=${m.campaignId} ORDER BY "createdAt" DESC`,
     prisma.$queryRaw<Array<{id:string;name:string;category:string;image:string|null}>>`SELECT "id","name","category","image" FROM "InventoryItem" WHERE "campaignId"=${m.campaignId} AND "ownerId" IS NULL AND "isLocked"=false AND "isDraft"=false ORDER BY "name"`,
@@ -169,12 +167,12 @@ export async function getExplorationAssets() {
   return {maps:maps.map(mapRecord),items, allItems, characters}
 }
 export async function getExplorationMap(id: string) {
-  const m = await member('MASTER'); const rows = await prisma.$queryRaw<MapRow[]>`SELECT "id","name","rooms","floors","isEditing","isPublished" FROM "ExplorationMap" WHERE "id"=${id} AND "campaignId"=${m.campaignId} LIMIT 1`
+  const m = await activeMembership('MASTER'); const rows = await prisma.$queryRaw<MapRow[]>`SELECT "id","name","rooms","floors","isEditing","isPublished" FROM "ExplorationMap" WHERE "id"=${id} AND "campaignId"=${m.campaignId} LIMIT 1`
   return rows[0] ? mapRecord(rows[0]) : null
 }
 
 export async function heartbeatExplorationPresence(mapId: string, roomId: string, characterId?: string) {
-  const m = await member('PLAYER')
+  const m = await activeMembership('PLAYER')
   const [state] = await prisma.$queryRaw<Array<{currentMapId:string|null;currentRoomId:string|null}>>`SELECT "currentMapId","currentRoomId" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} LIMIT 1`
   if (state?.currentMapId !== mapId || state.currentRoomId !== roomId) return
   const [map] = await prisma.$queryRaw<Array<{rooms:unknown;isPublished:boolean;isEditing:boolean}>>`SELECT "rooms","isPublished","isEditing" FROM "ExplorationMap" WHERE "id"=${mapId} AND "campaignId"=${m.campaignId} LIMIT 1`
@@ -184,13 +182,13 @@ export async function heartbeatExplorationPresence(mapId: string, roomId: string
 }
 
 export async function getExplorationPresence(mapId: string) {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   const [map] = await prisma.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "ExplorationMap" WHERE "id"=${mapId} AND "campaignId"=${m.campaignId} LIMIT 1`
   if (!map) throw new Error('Mapa não encontrado')
   return prisma.$queryRaw<Array<{userId:string;playerName:string;playerImage:string|null;characterName:string|null;mapId:string;roomId:string;updatedAt:Date}>>`SELECT p."userId",COALESCE(NULLIF(u."username",''),'Jogador') AS "playerName",COALESCE(c."portraitImage",c."image",u."avatarCrop",u."avatar") AS "playerImage",c."name" AS "characterName",p."mapId",p."roomId",p."updatedAt" FROM "CampaignExplorationPresence" p JOIN "CampaignMember" cm ON cm."campaignId"=p."campaignId" AND cm."userId"=p."userId" AND cm."role"='PLAYER' AND cm."active"=true JOIN "User" u ON u."id"=p."userId" LEFT JOIN "Character" c ON c."id"=p."characterId" AND c."campaignId"=p."campaignId" AND c."playerId"=p."userId" WHERE p."campaignId"=${m.campaignId} AND p."mapId"=${mapId} AND p."updatedAt">NOW()-INTERVAL '45 seconds' ORDER BY p."updatedAt" DESC`
 }
 export async function saveExplorationMap(id: string, name: string, value: unknown, floorValue?: unknown) {
-  const m = await member('MASTER'); const rooms = checkedRooms(value).map(room => ({...room,connections:room.connections.map(connection => ({...connection,accessMode:connection.accessMode ?? (Object.values(normalizeAccess(connection.access)).some(Boolean) ? 'restricted' : 'open')}))})); const clean = name.trim().slice(0,80) || 'Mapa sem nome'; const floors = Array.isArray(floorValue) ? floorValue.filter((f): f is MapFloor => !!f && typeof f.id === 'string' && typeof f.name === 'string' && !!f.name.trim()).slice(0,20) : [{id:'ground',name:'Térreo'}]; if(!floors.length) throw new Error('Adicione pelo menos um andar'); const floorIds=new Set(floors.map(f=>f.id)); if(rooms.some(r=>!floorIds.has(r.floorId??'ground'))) throw new Error('Cada sala precisa pertencer a um andar existente')
+  const m = await activeMembership('MASTER'); const rooms = checkedRooms(value).map(room => ({...room,connections:room.connections.map(connection => ({...connection,accessMode:connection.accessMode ?? (Object.values(normalizeAccess(connection.access)).some(Boolean) ? 'restricted' : 'open')}))})); const clean = name.trim().slice(0,80) || 'Mapa sem nome'; const floors = Array.isArray(floorValue) ? floorValue.filter((f): f is MapFloor => !!f && typeof f.id === 'string' && typeof f.name === 'string' && !!f.name.trim()).slice(0,20) : [{id:'ground',name:'Térreo'}]; if(!floors.length) throw new Error('Adicione pelo menos um andar'); const floorIds=new Set(floors.map(f=>f.id)); if(rooms.some(r=>!floorIds.has(r.floorId??'ground'))) throw new Error('Cada sala precisa pertencer a um andar existente')
   const missionItems = [...new Set(rooms.flatMap(room => room.objects.filter(object => object.type === 'mission').map(object => object.missionObjectiveItemId!)))]
   const missionFavorCharacters = [...new Set(rooms.flatMap(room => room.objects.filter(object => object.type === 'mission' && (object.missionFavorDelta ?? 0) !== 0).map(object => object.missionFavorCharacterId).filter((value): value is string => !!value)))]
   const classTeachers = [...new Set(rooms.map(room => room.class?.teacherCharacterId).filter((value): value is string => !!value))]
@@ -201,7 +199,7 @@ export async function saveExplorationMap(id: string, name: string, value: unknow
   if (!n) throw new Error('Mapa não encontrado ou edição encerrada'); revalidatePath('/mapas')
 }
 export async function finishExplorationMap(id: string) {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   await prisma.$transaction(async tx => {
     const rows = await tx.$queryRaw<Array<{rooms: unknown}>>`UPDATE "ExplorationMap" SET "isEditing"=false,"isPublished"=true,"updatedAt"=NOW() WHERE "id"=${id} AND "campaignId"=${m.campaignId} AND jsonb_array_length("rooms")>0 RETURNING "rooms"`
     if (!rows.length) throw new Error('Adicione pelo menos uma sala antes de liberar o mapa')
@@ -242,10 +240,10 @@ async function firstEntryScene(tx: Tx, campaignId: string, mapId: string, room: 
   return null
 }
 
-export async function beginExplorationMapEdit(id:string) { const m=await member('MASTER'); const n=await prisma.$executeRaw`UPDATE "ExplorationMap" SET "isEditing"=true,"updatedAt"=NOW() WHERE "id"=${id} AND "campaignId"=${m.campaignId}`; if(!n) throw new Error('Mapa não encontrado'); revalidatePath('/mapas') }
-export async function deleteExplorationMap(id:string) { const m=await member('MASTER'); await prisma.$transaction(async tx=>{ await tx.$executeRaw`DELETE FROM "ExplorationMap" WHERE "id"=${id} AND "campaignId"=${m.campaignId}`; await tx.$executeRaw`UPDATE "CampaignExplorationState" SET "currentMapId"=NULL,"currentRoomId"=NULL,"updatedAt"=NOW() WHERE "campaignId"=${m.campaignId} AND "currentMapId"=${id}` }); revalidatePath('/mapas') }
+export async function beginExplorationMapEdit(id:string) { const m=await activeMembership('MASTER'); const n=await prisma.$executeRaw`UPDATE "ExplorationMap" SET "isEditing"=true,"updatedAt"=NOW() WHERE "id"=${id} AND "campaignId"=${m.campaignId}`; if(!n) throw new Error('Mapa não encontrado'); revalidatePath('/mapas') }
+export async function deleteExplorationMap(id:string) { const m=await activeMembership('MASTER'); await prisma.$transaction(async tx=>{ await tx.$executeRaw`DELETE FROM "ExplorationMap" WHERE "id"=${id} AND "campaignId"=${m.campaignId}`; await tx.$executeRaw`UPDATE "CampaignExplorationState" SET "currentMapId"=NULL,"currentRoomId"=NULL,"updatedAt"=NOW() WHERE "campaignId"=${m.campaignId} AND "currentMapId"=${id}` }); revalidatePath('/mapas') }
 export async function getPlayerExplorationSnapshot(previewMapId?: string, previewRoomId?: string) {
-  const m = await member()
+  const m = await activeMembership()
   const previewMaps = m.role === 'MASTER' ? (await prisma.$queryRaw<MapRow[]>`SELECT "id","name","rooms","floors","isEditing","isPublished" FROM "ExplorationMap" WHERE "campaignId"=${m.campaignId} ORDER BY "createdAt" DESC`).map(x => ({ id:x.id, name:x.name, rooms:((x.rooms ?? []) as MapRoom[]).map(r=>({id:r.id,name:r.name,floorName:((x.floors ?? []) as MapFloor[]).find(f=>f.id===(r.floorId??'ground'))?.name??'Térreo'})) })) : []
   const closed = (notice: string) => ({ map: null, room: null, doors: [], notice, characters: [], masterPreview: m.role === 'MASTER', previewMaps, activeInteraction: null })
   const [s] = await prisma.$queryRaw<Array<{ currentMapId: string | null; currentRoomId: string | null }>>`SELECT "currentMapId","currentRoomId" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} LIMIT 1`
@@ -312,7 +310,7 @@ export async function getPlayerExplorationSnapshot(previewMapId?: string, previe
 }
 
 export async function moveExplorationGroup(fromRoomId: string, roomId: string, accessCode?: string) {
-  const m = await member()
+  const m = await activeMembership()
   const moved = await prisma.$transaction(async tx => {
     const [s] = await tx.$queryRaw<Array<{ currentMapId: string | null; currentRoomId: string | null }>>`SELECT "currentMapId","currentRoomId" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} FOR UPDATE`
     if (m.role === 'MASTER') throw new Error('A visão de jogador do Mestre é apenas uma prévia')
@@ -335,7 +333,7 @@ export async function moveExplorationGroup(fromRoomId: string, roomId: string, a
 
 /** Abre uma escolha de destino para o grupo, limitada às salas do mapa ativo. */
 export async function startExplorationRoomChoice() {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   await prisma.$transaction(async tx => {
     const [state] = await tx.$queryRaw<Array<{currentMapId:string|null;currentRoomId:string|null;activeInteraction:unknown}>>`SELECT "currentMapId","currentRoomId","activeInteraction" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} FOR UPDATE`
     if (!state?.currentMapId || !state.currentRoomId) throw new Error('Ative um mapa e coloque o grupo em uma sala antes de pedir uma escolha')
@@ -359,14 +357,14 @@ export async function startExplorationRoomChoice() {
 }
 
 export async function cancelExplorationRoomChoice() {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   const n = await prisma.$executeRaw`UPDATE "CampaignExplorationState" SET "activeInteraction"=NULL,"updatedAt"=NOW() WHERE "campaignId"=${m.campaignId} AND "activeInteraction"->>'type'='room-choice'`
   if (!n) throw new Error('Não há uma escolha de sala ativa')
   revalidatePath('/mapas')
 }
 
 export async function getExplorationRoomChoice() {
-  const m = await member()
+  const m = await activeMembership()
   const [state] = await prisma.$queryRaw<Array<{activeInteraction:unknown}>>`SELECT "activeInteraction" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} LIMIT 1`
   const interaction = state?.activeInteraction as {id:string;mapId:string;roomId:string;objectId:string;title:string;type:string;description:string;options:Array<{id:string;label:string;targetRoomId:string}>}|null
   if (!interaction || interaction.type !== 'room-choice') return null
@@ -374,7 +372,7 @@ export async function getExplorationRoomChoice() {
 }
 
 export async function chooseExplorationRoom(mapId: string, choiceId: string, targetRoomId: string) {
-  const m = await member('PLAYER')
+  const m = await activeMembership('PLAYER')
   await prisma.$transaction(async tx => {
     const [state] = await tx.$queryRaw<Array<{currentMapId:string|null;currentRoomId:string|null;activeInteraction:unknown}>>`SELECT "currentMapId","currentRoomId","activeInteraction" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} FOR UPDATE`
     const interaction = state?.activeInteraction as {id:string;mapId:string;roomId:string;type:string;options:Array<{id:string;label:string;targetRoomId:string}>}|null
@@ -392,7 +390,7 @@ export async function chooseExplorationRoom(mapId: string, choiceId: string, tar
 }
 
 export async function discoverExplorationObject(mapId: string, roomId: string, objectId: string, characterId?: string, replaceItemId?: string, accessCode?: string) {
-  const m = await member()
+  const m = await activeMembership()
   const found = await prisma.$transaction(async tx => {
     const [s] = await tx.$queryRaw<Array<{ currentMapId: string | null; currentRoomId: string | null }>>`SELECT "currentMapId","currentRoomId" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} FOR UPDATE`
     if (m.role !== 'MASTER' && (!s || s.currentMapId !== mapId || s.currentRoomId !== roomId)) throw new Error('O grupo já está explorando outra sala')
@@ -462,7 +460,7 @@ export async function discoverExplorationObject(mapId: string, roomId: string, o
 
 /** Atualiza a fala compartilhada e aplica afinidade conquistada pela escolha. */
 export async function chooseExplorationSceneOption(mapId: string, roomId: string, objectId: string, optionId: string) {
-  const m = await member()
+  const m = await activeMembership()
   if (m.role === 'MASTER') throw new Error('A prévia do Mestre não altera a exploração')
   await prisma.$transaction(async tx => {
     const [state] = await tx.$queryRaw<Array<{currentMapId:string;currentRoomId:string;activeInteraction:unknown}>>`SELECT "currentMapId","currentRoomId","activeInteraction" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} FOR UPDATE`
@@ -494,7 +492,7 @@ export async function chooseExplorationSceneOption(mapId: string, roomId: string
 
 /** O Mestre inicia uma aula configurada na sala atual; a sessão é compartilhada com os jogadores. */
 export async function startMapClassSession(mapId: string, roomId: string) {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   await prisma.$transaction(async tx => {
     const [state] = await tx.$queryRaw<Array<{ currentMapId: string | null; currentRoomId: string | null; activeInteraction:unknown }>>`SELECT "currentMapId","currentRoomId","activeInteraction" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} FOR UPDATE`
     const [map] = await tx.$queryRaw<Array<{ rooms: unknown; isEditing: boolean; isPublished: boolean }>>`SELECT "rooms","isEditing","isPublished" FROM "ExplorationMap" WHERE "id"=${mapId} AND "campaignId"=${m.campaignId} LIMIT 1`
@@ -513,7 +511,7 @@ export async function startMapClassSession(mapId: string, roomId: string) {
 
 /** Cada personagem responde uma vez por sessão; acertos concedem Favor ao professor configurado. */
 export async function answerMapClass(characterId: string, optionId: string) {
-  const m = await member('PLAYER')
+  const m = await activeMembership('PLAYER')
   const result = await prisma.$transaction(async tx => {
     const [state] = await tx.$queryRaw<Array<{ currentMapId: string | null; currentRoomId: string | null; activeInteraction: unknown }>>`SELECT "currentMapId","currentRoomId","activeInteraction" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} FOR UPDATE`
     const lesson = state?.activeInteraction as {mapId:string;roomId:string;type:string;correctOptionId:string;teacherCharacterId:string;favorReward:number;options:Array<{id:string;label:string}>;answers:Record<string,{correct:boolean;selectedOptionId:string;gainedFavor?:boolean}>}|null
@@ -545,7 +543,7 @@ export async function answerMapClass(characterId: string, optionId: string) {
 }
 
 export async function endMapClassSession(mapId: string, roomId: string) {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   const [state] = await prisma.$queryRaw<Array<{activeInteraction:unknown}>>`SELECT "activeInteraction" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} AND "currentMapId"=${mapId} AND "currentRoomId"=${roomId} LIMIT 1`
   const active = state?.activeInteraction as {type?:string;objectId?:string}|null
   if (active?.type !== 'class' || active.objectId !== `class:${roomId}`) throw new Error('Não há aula ativa nesta sala')
@@ -555,20 +553,20 @@ export async function endMapClassSession(mapId: string, roomId: string) {
 
 /** O Mestre abre uma nova sessão e zera o limite de mudança de Favor. */
 export async function resetFavorSession() {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   await prisma.$executeRaw`UPDATE "CharacterAffinity" SET "sessionChange"=0 WHERE "campaignId"=${m.campaignId}`
   revalidatePath('/personagens')
 }
 
 export async function closeExplorationInteraction(mapId:string,roomId:string,objectId:string) {
-  const m=await member()
+  const m=await activeMembership()
   if(m.role==='MASTER') return
   await prisma.$executeRaw`UPDATE "CampaignExplorationState" SET "activeInteraction"=NULL,"updatedAt"=NOW() WHERE "campaignId"=${m.campaignId} AND "currentMapId"=${mapId} AND "currentRoomId"=${roomId} AND "activeInteraction"->>'objectId'=${objectId}`
   revalidatePath('/mapas')
 }
 
 export async function getExplorationProgress() {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   const [state] = await prisma.$queryRaw<Array<{ currentMapId: string | null; currentRoomId: string | null }>>`SELECT "currentMapId","currentRoomId" FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} LIMIT 1`
   const found = await prisma.$queryRaw<Array<{ mapId: string; mapName: string; objectId: string; type: string; title: string; itemName: string | null; foundBy: string | null; createdAt: Date }>>`
     SELECT d."mapId", mp."name" AS "mapName", d."objectId", d."type", d."title", d."itemName", c."name" AS "foundBy", d."createdAt"
@@ -581,7 +579,7 @@ export async function getExplorationProgress() {
 
 /** Redefine o estado de descobertas de um mapa. returnItems=true também devolve ao Mestre os itens coletados nele. */
 export async function resetExplorationMap(mapId: string, returnItems = false) {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT 1 FROM "CampaignExplorationState" WHERE "campaignId"=${m.campaignId} FOR UPDATE`
     if (returnItems) await tx.$executeRaw`UPDATE "InventoryItem" SET "ownerId"=NULL WHERE "campaignId"=${m.campaignId} AND "id" IN (SELECT "inventoryItemId" FROM "ExplorationDiscovery" WHERE "campaignId"=${m.campaignId} AND "mapId"=${mapId} AND "inventoryItemId" IS NOT NULL)`
@@ -592,7 +590,7 @@ export async function resetExplorationMap(mapId: string, returnItems = false) {
 
 /** Mestre posiciona o grupo em qualquer sala de um mapa liberado. */
 export async function setExplorationLocation(mapId: string, roomId: string) {
-  const m = await member('MASTER')
+  const m = await activeMembership('MASTER')
   const [row] = await prisma.$queryRaw<Array<{ rooms: unknown; isPublished: boolean; isEditing: boolean }>>`SELECT "rooms","isPublished","isEditing" FROM "ExplorationMap" WHERE "id"=${mapId} AND "campaignId"=${m.campaignId} LIMIT 1`
   if (!row?.isPublished || row.isEditing || !(row.rooms as MapRoom[]).some(r => r.id === roomId)) throw new Error('Mapa ou sala indisponível')
   const targetRoom = (row.rooms as MapRoom[]).find(room => room.id === roomId)!

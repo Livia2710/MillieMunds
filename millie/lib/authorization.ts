@@ -24,11 +24,15 @@ export async function requireAdmin() {
   return session.user.id
 }
 
-export async function requireActiveMembership(userId: string, role?: 'MASTER' | 'PLAYER') {
-  const membership = await prisma.campaignMember.findFirst({
-    where: { userId, active: true, ...(role ? { role } : {}) },
-    select: { id: true, campaignId: true, role: true },
+export async function getActiveMembership(userId: string, role?: 'MASTER' | 'PLAYER') {
+  return prisma.campaignMember.findFirst({
+    where: { userId, active: true, campaign: { archived: false }, ...(role ? { role } : {}) },
+    select: { id: true, userId: true, campaignId: true, role: true },
   })
+}
+
+export async function requireActiveMembership(userId: string, role?: 'MASTER' | 'PLAYER') {
+  const membership = await getActiveMembership(userId, role)
   if (!membership) throw new Error(role === 'MASTER' ? 'Apenas o Mestre pode executar esta ação' : 'Sem campanha ativa')
   return membership
 }

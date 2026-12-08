@@ -2,7 +2,7 @@
 
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import { isAdminEmail, requireActiveMembership, requireAdmin, requireUserId } from '@/lib/authorization'
+import { getActiveMembership, isAdminEmail, requireActiveMembership, requireAdmin, requireUserId } from '@/lib/authorization'
 import { oneOf, validatedText, validateImageUrl } from '@/lib/validation'
 import { revalidatePath } from 'next/cache'
 
@@ -14,10 +14,7 @@ const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'] as const
 export async function getAtlasData() {
   const session = await auth()
   if (!session?.user?.id) return { isMaster: false, isAdmin: false, universes: [] }
-  const membership = await prisma.campaignMember.findFirst({
-    where: { userId: session.user.id, active: true },
-    select: { campaignId: true, role: true },
-  })
+  const membership = await getActiveMembership(session.user.id)
   const isMaster = membership?.role === 'MASTER'
   const isAdmin = isAdminEmail(session.user.email)
   const [universes, discoveries] = await Promise.all([
@@ -46,11 +43,6 @@ export async function getAtlasData() {
   return { isMaster, isAdmin, universes: safeUniverses }
 }
 
-async function activeMaster() {
-  const userId = await requireUserId()
-  const membership = await requireActiveMembership(userId, 'MASTER')
-  return membership
-}
 
 function optionalImage(value: unknown, label: string) {
   return validateImageUrl(value, label) ?? null
@@ -174,7 +166,7 @@ export async function updateAtlasRace(raceId: string, data: {
 }
 
 export async function revealAtlasEntry(entityType: string, entityId: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const type = oneOf(entityType, 'Tipo de registro', ['universe', 'world', 'race', 'skill', 'connection'] as const)
   const id = validatedText(entityId, 'Registro', { min: 1, max: 100 })
   await prisma.atlasDiscovery.upsert({

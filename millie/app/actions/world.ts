@@ -1,6 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
+import { getActiveMembership, requireActiveMembership, requireUserId } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { validatedText, validateImageUrl } from '@/lib/validation'
@@ -29,13 +30,6 @@ function validateChapters(value: unknown) {
   return chapters
 }
 
-async function activeMaster() {
-  const session = await auth()
-  if (!session?.user?.id) throw new Error('Não autenticado')
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true, role: 'MASTER' } })
-  if (!membership) throw new Error('Sem campanha ativa como Mestre')
-  return membership
-}
 
 function safeWorld<T extends { chapters: { content: string }[] }>(world: T): T {
   return { ...world, chapters: world.chapters.map((chapter) => ({ ...chapter, content: sanitizeRichContent(chapter.content) })) } as T
@@ -49,10 +43,7 @@ async function draftWorldIds(campaignId: string) {
 export async function getWorldsByActiveCampaign() {
   const session = await auth()
   if (!session?.user?.id) return []
-  const membership = await prisma.campaignMember.findFirst({
-    where: { userId: session.user.id, active: true },
-    select: { campaignId: true, role: true },
-  })
+  const membership = await getActiveMembership(session.user.id)
   if (!membership) return []
   const [campaignWorlds, drafts, layouts] = await Promise.all([
     prisma.world.findMany({ where: { campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } } }),
@@ -65,7 +56,7 @@ export async function getWorldsByActiveCampaign() {
 }
 
 export async function getWorldsForMasterPanel() {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const worlds = await prisma.world.findMany({ where: { campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } }, orderBy: { name: 'asc' } })
   const [drafts, layouts] = await Promise.all([draftWorldIds(membership.campaignId), prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "World" WHERE "campaignId" = ${membership.campaignId}`])
   const layoutById = new Map(layouts.map((layout) => [layout.id, layout]))
@@ -73,7 +64,7 @@ export async function getWorldsForMasterPanel() {
 }
 
 export async function getWorldForEditor(worldId: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } } })
   if (!world) return null
   const [drafts, layouts] = await Promise.all([draftWorldIds(membership.campaignId), prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "World" WHERE "id" = ${world.id}`])
@@ -81,7 +72,7 @@ export async function getWorldForEditor(worldId: string) {
 }
 
 export async function unlockWorld(worldId: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId }, select: { id: true } })
   if (!world) throw new Error('Mundo não encontrado nesta campanha')
   await prisma.world.update({ where: { id: world.id }, data: { isLocked: false } })
@@ -91,7 +82,7 @@ export async function unlockWorld(worldId: string) {
 export async function createWorld(data: {
   name: string; description: string; coverColor: string; coverImage?: string; pageColor?: string; pageTexture?: boolean; pageHeader?: string; pageFooter?: string; chapters: { title: string; content: string }[]; isDraft?: boolean
 }) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const name = validatedText(data.name, 'Nome do mundo', { min: 2, max: 120 })
   const description = validatedText(data.description, 'Descrição', { max: 10_000, trim: false })
   const coverColor = validatedText(data.coverColor, 'Cor da capa', { min: 1, max: 40 })
@@ -118,7 +109,7 @@ export async function createWorld(data: {
 export async function updateWorld(worldId: string, data: {
   name: string; description: string; coverColor: string; coverImage?: string; pageColor?: string; pageTexture?: boolean; pageHeader?: string; pageFooter?: string; chapters: { title: string; content: string }[]; isDraft?: boolean
 }) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId } })
   if (!world) throw new Error('Mundo não encontrado nesta campanha')
   const name = validatedText(data.name, 'Nome do mundo', { min: 2, max: 120 })
@@ -153,7 +144,7 @@ export async function updateWorld(worldId: string, data: {
 }
 
 export async function publishWorld(worldId: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId }, include: { chapters: true } })
   if (!world) throw new Error('Mundo não encontrado nesta campanha')
   if (world.chapters.some((chapter) => !chapter.title.trim())) throw new Error('Dê um título para todos os capítulos antes de publicar')
@@ -163,7 +154,7 @@ export async function publishWorld(worldId: string) {
 }
 
 export async function renameWorld(worldId: string, value: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId } })
   if (!world) throw new Error('Mundo não encontrado nesta campanha')
   const name = validatedText(value, 'Nome do mundo', { min: 2, max: 120 })
@@ -179,7 +170,7 @@ export async function renameWorld(worldId: string, value: string) {
 }
 
 export async function deleteWorld(worldId: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId }, select: { id: true } })
   if (!world) throw new Error('Mundo não encontrado nesta campanha')
   await prisma.$transaction([prisma.chapter.deleteMany({ where: { worldId } }), prisma.world.delete({ where: { id: worldId } })])

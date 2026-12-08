@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { auth } from '@/auth'
+import { getActiveMembership, requireActiveMembership, requireUserId } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { oneOf, validatedInteger, validatedText, validateImageUrl } from '@/lib/validation'
@@ -80,13 +81,6 @@ function validateChapters(value: unknown) {
   return chapters
 }
 
-async function activeMaster() {
-  const session = await auth()
-  if (!session?.user?.id) throw new Error('Não autenticado')
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true, role: 'MASTER' } })
-  if (!membership) throw new Error('Sem campanha ativa como Mestre')
-  return membership
-}
 
 function safeBook<T extends { chapters: { content: string }[] }>(book: T): T {
   return { ...book, chapters: book.chapters.map((chapter) => ({ ...chapter, content: sanitizeRichContent(chapter.content) })) } as T
@@ -101,10 +95,7 @@ export async function getItemsByActiveCampaign() {
   const session = await auth()
   if (!session?.user?.id) return []
 
-  const membership = await prisma.campaignMember.findFirst({
-    where: { userId: session.user.id, active: true },
-    select: { campaignId: true, role: true },
-  })
+  const membership = await getActiveMembership(session.user.id)
   if (!membership) return []
   const [campaignItems, drafts, layouts] = await Promise.all([
     prisma.inventoryItem.findMany({ where: { campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } } }),
@@ -531,7 +522,7 @@ export async function createInventoryItem(data: {
 }
 
 export async function getBooksForMasterPanel() {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const books = await prisma.inventoryItem.findMany({
     where: { campaignId: membership.campaignId, category: 'livro' },
     include: { chapters: { orderBy: { order: 'asc' } } },
@@ -543,7 +534,7 @@ export async function getBooksForMasterPanel() {
 }
 
 export async function getBookForEditor(itemId: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const book = await prisma.inventoryItem.findFirst({
     where: { id: itemId, campaignId: membership.campaignId, category: 'livro' },
     include: { chapters: { orderBy: { order: 'asc' } } },
@@ -557,7 +548,7 @@ export async function updateInventoryBook(itemId: string, data: {
   name: string; author?: string; rarity: string; worldSlug?: string; coverType: string;
   coverColor?: string; coverImage?: string; pageColor?: string; pageTexture?: boolean; pageHeader?: string; pageFooter?: string; chapters: { title: string; content: string }[]
 }) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const item = await prisma.inventoryItem.findFirst({ where: { id: itemId, campaignId: membership.campaignId, category: 'livro' } })
   if (!item) throw new Error('Livro não encontrado nesta campanha')
   const name = validatedText(data.name, 'Título do livro', { min: 1, max: 120 })
@@ -590,7 +581,7 @@ export async function updateInventoryBook(itemId: string, data: {
 }
 
 export async function publishBook(itemId: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const book = await prisma.inventoryItem.findFirst({ where: { id: itemId, campaignId: membership.campaignId, category: 'livro' }, include: { chapters: true } })
   if (!book) throw new Error('Livro não encontrado nesta campanha')
   if (book.chapters.some((chapter) => !chapter.title.trim())) throw new Error('Dê um título para todos os capítulos antes de publicar')
@@ -600,7 +591,7 @@ export async function publishBook(itemId: string) {
 }
 
 export async function renameBook(itemId: string, value: string) {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const item = await prisma.inventoryItem.findFirst({ where: { id: itemId, campaignId: membership.campaignId, category: 'livro' } })
   if (!item) throw new Error('Livro não encontrado nesta campanha')
   const name = validatedText(value, 'Título do livro', { min: 1, max: 120 })
@@ -619,10 +610,7 @@ export async function getItemBySlug(slug: string) {
   const session = await auth()
   if (!session?.user?.id) return null
 
-  const membership = await prisma.campaignMember.findFirst({
-    where: { userId: session.user.id, active: true },
-    select: { campaignId: true, role: true },
-  })
+  const membership = await getActiveMembership(session.user.id)
   if (!membership) return null
 
   const item = await prisma.inventoryItem.findFirst({
@@ -647,7 +635,7 @@ export async function getItemBySlug(slug: string) {
 }
 
 export async function changeEquipmentDurability(itemId: string, action: 'wear' | 'repair' | 'replace') {
-  const membership = await activeMaster()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   if (action !== 'wear' && action !== 'repair' && action !== 'replace') throw new Error('Ação de durabilidade inválida')
   const result = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT "id" FROM "InventoryItem" WHERE "id" = ${itemId} AND "campaignId" = ${membership.campaignId} FOR UPDATE`

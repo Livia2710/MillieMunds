@@ -1,5 +1,4 @@
-import { auth } from "@/auth";
-import { prisma } from "@/lib/prisma";
+import { getRequestSession, getActiveMembership } from "@/lib/authorization";
 import { Header } from "@/componentes/Header";
 import { MasterOrb } from "@/componentes/MasterOrb";
 import { CampaignOrb } from "@/componentes/CampaignOrb";
@@ -9,12 +8,9 @@ export default async function SiteLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
+  const session = await getRequestSession();
   const activeMasterMembership = session?.user?.id
-    ? await prisma.campaignMember.findFirst({
-        where: { userId: session.user.id, active: true, role: "MASTER" },
-        select: { id: true },
-      })
+    ? await getActiveMembership(session.user.id)
     : null;
 
   return (
@@ -30,7 +26,7 @@ export default async function SiteLayout({
           &copy; 2026 Escola dos Mil Mundos. Todos os direitos reservados a Lívia.
         </p>
       </footer>
-       {activeMasterMembership && <MasterOrb />}
+       {activeMasterMembership?.role === "MASTER" && <MasterOrb />}
       <CampaignOrb />
 
     </>

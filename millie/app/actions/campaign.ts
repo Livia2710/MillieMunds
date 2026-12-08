@@ -1,6 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
+import { getActiveMembership, getRequestSession } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { validatedText } from '@/lib/validation'
@@ -166,24 +167,22 @@ export async function getUserCampaigns() {
 }
 
 export async function getActiveCampaign() {
-  const session = await auth()
+  const session = await getRequestSession()
   if (!session?.user?.id) return null
 
-  const membership = await prisma.campaignMember.findFirst({
-    where: { userId: session.user.id, active: true },
-    include: { campaign: true },
-  })
-
+  const membership = await getActiveMembership(session.user.id)
   if (!membership) return null
+  const campaign = await prisma.campaign.findUnique({ where: { id: membership.campaignId } })
+  if (!campaign) return null
 
   return {
-    id: membership.campaign.id,
-    name: membership.campaign.name,
-    description: membership.campaign.description,
-    inviteCode: membership.role === 'MASTER' ? membership.campaign.inviteCode : '',
+    id: campaign.id,
+    name: campaign.name,
+    description: campaign.description,
+    inviteCode: membership.role === 'MASTER' ? campaign.inviteCode : '',
     role: membership.role,
     active: true,
-    isCampaignActive: membership.campaign.isActive,
+    isCampaignActive: campaign.isActive,
   }
 }
 

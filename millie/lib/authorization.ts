@@ -1,8 +1,11 @@
 import { auth } from '@/auth'
+import { cache } from 'react'
 import { prisma } from '@/lib/prisma'
 
+export const getRequestSession = cache(async () => auth())
+
 export async function requireUserId() {
-  const session = await auth()
+  const session = await getRequestSession()
   if (!session?.user?.id) throw new Error('Não autenticado')
   return session.user.id
 }
@@ -19,17 +22,17 @@ export function isAdminEmail(email: string | null | undefined) {
 }
 
 export async function requireAdmin() {
-  const session = await auth()
+  const session = await getRequestSession()
   if (!session?.user?.id || !isAdminEmail(session.user.email)) throw new Error('Apenas administradores podem alterar os dados globais.')
   return session.user.id
 }
 
-export async function getActiveMembership(userId: string, role?: 'MASTER' | 'PLAYER') {
+export const getActiveMembership = cache(async (userId: string, role?: 'MASTER' | 'PLAYER') => {
   return prisma.campaignMember.findFirst({
     where: { userId, active: true, campaign: { archived: false }, ...(role ? { role } : {}) },
     select: { id: true, userId: true, campaignId: true, role: true },
   })
-}
+})
 
 export async function requireActiveMembership(userId: string, role?: 'MASTER' | 'PLAYER') {
   const membership = await getActiveMembership(userId, role)

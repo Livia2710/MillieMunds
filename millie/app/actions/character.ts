@@ -3,7 +3,7 @@
 import { auth } from '@/auth'
 import { isAdminEmail } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
-import type { BaseRank, RacePath } from '@/lib/generated/prisma'
+import { Prisma, type BaseRank, type RacePath } from '@/lib/generated/prisma'
 import { revalidatePath } from 'next/cache'
 import type { CharacterElement, CharacterCategory } from '@/lib/types/character'
 import type { ProfileCharacter } from '@/lib/types/profile'
@@ -48,60 +48,69 @@ export async function getCharactersByActiveCampaign() {
   if (!session?.user?.id) return []
 
   const membership = await prisma.campaignMember.findFirst({
-    where: { userId: session.user.id, active: true },
-    include: {
-      campaign: {
-        include: {
-          characters: { include: { race: true, skills: true } },
-          items: true,
-        },
-      },
-    },
+    where: { userId: session.user.id, active: true, campaign: { archived: false } },
+    select: { campaignId: true, role: true },
   })
-
   if (!membership) return []
 
-  const characters = membership.role === 'MASTER'
-    ? membership.campaign.characters
-    : membership.campaign.characters.filter((char) => !char.isLocked || char.playerId === session.user.id)
-  const items = membership.role === 'MASTER'
-    ? membership.campaign.items
-    : membership.campaign.items.filter((item) => !item.isLocked)
+  const isMaster = membership.role === 'MASTER'
+  const visibleWhere = isMaster
+    ? { campaignId: membership.campaignId }
+    : { campaignId: membership.campaignId, OR: [{ isLocked: false }, { playerId: session.user.id }] }
+  const [visibleCharacters, ownCharacters] = await Promise.all([
+    prisma.character.findMany({
+      where: visibleWhere,
+      select: { id: true, playerId: true, name: true, image: true, portraitImage: true, rankLosses: true, level: true, birthRank: true, element: true, worldSlug: true, category: true, isLocked: true, race: { select: { name: true, isCorrupted: true } } },
+    }),
+    isMaster ? Promise.resolve([]) : prisma.character.findMany({
+      where: { campaignId: membership.campaignId, playerId: session.user.id },
+      include: { race: true, skills: true },
+    }),
+  ])
 
-  const currencies = await prisma.$queryRaw<Array<{id:string;currency:number}>>`SELECT "id", "currency" FROM "Character" WHERE "campaignId" = ${membership.campaignId}`
+  const ownIds = ownCharacters.map((character) => character.id)
+  const items = await prisma.inventoryItem.findMany({
+    where: { campaignId: membership.campaignId, ...(isMaster ? {} : { ownerId: { in: ownIds }, isLocked: false }) },
+  })
+  const fullCharacters = isMaster
+    ? await prisma.character.findMany({ where: { campaignId: membership.campaignId }, include: { race: true, skills: true } })
+    : ownCharacters
+  const profileItems = items
+  const profileIds = isMaster ? visibleCharacters.map((character) => character.id) : ownIds
+  const [currencies, favors] = await Promise.all([
+    profileIds.length ? prisma.$queryRaw<Array<{id:string;currency:number}>>`SELECT "id", "currency" FROM "Character" WHERE "id" IN (${Prisma.join(profileIds)})` : Promise.resolve([]),
+    ownIds.length ? prisma.characterAffinity.findMany({
+      where: { campaignId: membership.campaignId, targetCharacterId: { in: ownIds } },
+      select: { sourceCharacterId: true, targetCharacterId: true, value: true },
+    }) : Promise.resolve([]),
+  ])
   const currencyById = new Map(currencies.map(row => [row.id, row.currency]))
-  const ownCharacters = membership.role === 'PLAYER'
-    ? membership.campaign.characters.filter(char => char.playerId === session.user.id)
-    : []
-  const favors = ownCharacters.length
-    ? await prisma.characterAffinity.findMany({
-        where: { campaignId: membership.campaignId, targetCharacterId: { in: ownCharacters.map(char => char.id) } },
-        select: { sourceCharacterId: true, targetCharacterId: true, value: true },
-      })
-    : []
   const favorByPair = new Map(favors.map(row => [`${row.sourceCharacterId}:${row.targetCharacterId}`, row.value]))
-  return characters.map((char) => {
-    const formatted = formatCharacter(char, items, currencyById.get(char.id) ?? 100)
-    if (membership.role === 'PLAYER' && char.playerId !== session.user.id) {
+  const ownById = new Map(fullCharacters.map((character) => [character.id, character]))
+
+  return visibleCharacters.map((visible) => {
+    const complete = ownById.get(visible.id)
+    if (!isMaster && complete) {
+      const formatted = formatCharacter(complete, profileItems, currencyById.get(complete.id) ?? 100)
       return {
-        id: formatted.id,
-        name: formatted.name,
-        image: formatted.image,
-        portraitImage: formatted.portraitImage,
-        rank: formatted.rank,
-        element: formatted.element,
-        race: formatted.race,
-        worldSlug: formatted.worldSlug,
-        category: formatted.category,
+        ...formatted,
+        favorByCharacter: ownCharacters.map(own => ({
+          characterName: own.name,
+          category: getFavorCategory(complete.category as CharacterCategory, favorByPair.get(`${complete.id}:${own.id}`) ?? 0),
+        })),
       }
     }
-
+    if (isMaster && complete) return formatCharacter(complete, profileItems, currencyById.get(complete.id) ?? 100)
     return {
-      ...formatted,
-      favorByCharacter: ownCharacters.map(own => ({
-        characterName: own.name,
-        category: getFavorCategory(char.category as CharacterCategory, favorByPair.get(`${char.id}:${own.id}`) ?? 0),
-      })),
+      id: visible.id,
+      name: visible.name,
+      image: visible.image,
+      portraitImage: visible.portraitImage,
+      rank: calcCurrentRank(visible.level, visible.birthRank, visible.race.isCorrupted, visible.rankLosses),
+      element: visible.element as CharacterElement,
+      race: visible.race.name,
+      worldSlug: visible.worldSlug,
+      category: visible.category as CharacterCategory,
     }
   })
 }

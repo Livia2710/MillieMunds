@@ -22,7 +22,6 @@ type World = {
   coverImage: string | null;
   coverColor: string | null;
   isLocked: boolean;
-  chapters: { id: string; title: string; content: string }[];
 };
 
 type Props = {

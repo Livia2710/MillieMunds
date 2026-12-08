@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import MillieModal from "@/componentes/ui/MillieModal";
@@ -10,7 +10,7 @@ import MillieSelect from "@/componentes/ui/MillieSelect";
 import MillieImageUpload from "@/componentes/ui/MillieImageUpload";
 import { PrimaryButton } from "@/componentes/PrimaryButton";
 import { WORLD_COVER_COLORS, DEFAULT_WORLD_COVER_COLOR } from "@/lib/types/world";
-import { updateWorld } from "@/app/actions/world";
+import { getWorldForEditor, updateWorld } from "@/app/actions/world";
 import { useToast } from "@/componentes/ui/ToastProvider";
 
 type ChapterDraft = { title: string; content: string };
@@ -21,7 +21,7 @@ type WorldToEdit = {
   description: string | null;
   coverColor: string | null;
   coverImage?: string | null;
-  chapters: { title: string; content: string }[];
+  chapters?: { title: string; content: string }[];
 };
 
 type Props = { isOpen: boolean; onClose: () => void; world: WorldToEdit | null };
@@ -36,8 +36,23 @@ export default function EditarMundoModal({ isOpen, onClose, world }: Props) {
   const [description, setDescription] = useState(world?.description ?? "");
   const [coverColor, setCoverColor] = useState((world?.coverColor as typeof DEFAULT_WORLD_COVER_COLOR) ?? DEFAULT_WORLD_COVER_COLOR);
   const [coverImage, setCoverImage] = useState(world?.coverImage ?? "");
-  const [chapters, setChapters] = useState<ChapterDraft[]>(world?.chapters.length ? world.chapters : [{ title: "", content: "" }]);
+  const [chapters, setChapters] = useState<ChapterDraft[]>(world?.chapters?.length ? world.chapters : [{ title: "", content: "" }]);
   const [error, setError] = useState("");
+  const [isLoadingChapters, setIsLoadingChapters] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !world) return;
+    let cancelled = false;
+    setIsLoadingChapters(true);
+    getWorldForEditor(world.id).then((fullWorld) => {
+      if (!cancelled && fullWorld) setChapters(fullWorld.chapters.map(({ title, content }) => ({ title, content })));
+    }).catch(() => {
+      if (!cancelled) setError("Não foi possível carregar os capítulos do mundo.");
+    }).finally(() => {
+      if (!cancelled) setIsLoadingChapters(false);
+    });
+    return () => { cancelled = true; };
+  }, [isOpen, world]);
 
 
 
@@ -50,7 +65,7 @@ export default function EditarMundoModal({ isOpen, onClose, world }: Props) {
   function handleClose() { setError(""); onClose(); }
 
   function handleSubmit() {
-    if (!world) return;
+    if (!world || isLoadingChapters) return;
     if (!name.trim()) { setError("Nome é obrigatório."); return; }
     setError("");
     startTransition(async () => {

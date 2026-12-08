@@ -45,14 +45,12 @@ export async function getWorldsByActiveCampaign() {
   if (!session?.user?.id) return []
   const membership = await getActiveMembership(session.user.id)
   if (!membership) return []
-  const [campaignWorlds, drafts, layouts] = await Promise.all([
-    prisma.world.findMany({ where: { campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } } }),
-    draftWorldIds(membership.campaignId),
-    prisma.$queryRaw<Array<{id:string;pageColor:string;pageTexture:boolean;pageHeader:string;pageFooter:string}>>`SELECT "id", "pageColor", "pageTexture", "pageHeader", "pageFooter" FROM "World" WHERE "campaignId" = ${membership.campaignId}`,
-  ])
-  const layoutById = new Map(layouts.map((layout) => [layout.id, layout]))
-  const worlds = campaignWorlds.filter((world) => !drafts.has(world.id)).map((world) => safeWorld({ ...world, ...layoutById.get(world.id), isDraft: false }))
-  return membership.role === 'MASTER' ? worlds : worlds.map((world) => world.isLocked ? { ...world, description: '', chapters: [] } : world)
+  const worlds = await prisma.world.findMany({
+    where: { campaignId: membership.campaignId, isDraft: false },
+    select: { id: true, slug: true, name: true, description: true, coverImage: true, coverColor: true, isLocked: true },
+    orderBy: { name: 'asc' },
+  })
+  return membership.role === 'MASTER' ? worlds : worlds.map((world) => world.isLocked ? { ...world, description: '' } : world)
 }
 
 export async function getWorldsForMasterPanel() {

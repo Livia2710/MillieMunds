@@ -2,6 +2,7 @@ import { put } from '@vercel/blob'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import sharp from 'sharp'
+import { consumeRateLimit, rateLimitKey } from '@/lib/rateLimit'
 
 export const runtime = 'nodejs'
 
@@ -40,6 +41,15 @@ export async function POST(request: Request) {
   const session = await auth()
   if (!session?.user?.id) {
     return NextResponse.json({ error: 'Não autenticado' }, { status: 401 })
+  }
+
+  const allowed = await consumeRateLimit(rateLimitKey('upload-user', session.user.id), {
+    maxAttempts: 30,
+    windowMs: 60 * 60 * 1_000,
+    blockMs: 60 * 60 * 1_000,
+  })
+  if (!allowed) {
+    return NextResponse.json({ error: 'Limite de envios atingido. Tente novamente em uma hora.' }, { status: 429 })
   }
 
   const form = await request.formData()

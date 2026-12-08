@@ -1,6 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
+import { isAdminEmail } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import type { BaseRank, RacePath } from '@/lib/generated/prisma'
 import { revalidatePath } from 'next/cache'
@@ -353,24 +354,52 @@ export async function createPlayerCharacter(data: {
 
 // ─── getUniverses — inclui baseRank nas raças ─────────────
 export async function getUniverses() {
-  return prisma.universe.findMany({
-    include: {
-      worlds: {
-        include: {
-          races: {
-            select: {
-              id:      true,
-              name:    true,
-              element: true,
-              baseRank: true, 
-              isCorrupted: true,
-              description: true,
+  const session = await auth()
+  if (!session?.user?.id) throw new Error('Não autenticado')
+  const membership = await prisma.campaignMember.findFirst({
+    where: { userId: session.user.id, active: true },
+    select: { campaignId: true },
+  })
+  const isAdmin = isAdminEmail(session.user.email)
+  const [universes, discoveries] = await Promise.all([
+    prisma.universe.findMany({
+      include: {
+        worlds: {
+          include: {
+            races: {
+              select: {
+                id: true,
+                name: true,
+                element: true,
+                baseRank: true,
+                isCorrupted: true,
+                description: true,
+                visibility: true,
+              },
             },
           },
         },
       },
-    },
-  })
+    }),
+    membership
+      ? prisma.atlasDiscovery.findMany({ where: { campaignId: membership.campaignId }, select: { entityType: true, entityId: true } })
+      : Promise.resolve([]),
+  ])
+  const discovered = new Set(discoveries.map((entry) => `${entry.entityType}:${entry.entityId}`))
+  const visible = (type: string, entry: { id: string; visibility: string }) =>
+    isAdmin || (entry.visibility !== 'MASTER_ONLY' && (entry.visibility === 'PUBLIC' || (entry.visibility === 'DISCOVERED' && discovered.has(`${type}:${entry.id}`))))
+
+  return universes
+    .filter((universe) => visible('universe', universe))
+    .map((universe) => ({
+      ...universe,
+      worlds: universe.worlds
+        .filter((world) => visible('world', world))
+        .map((world) => ({
+          ...world,
+          races: world.races.filter((race) => visible('race', race)),
+        })),
+    }))
 }
 
 export async function getMasterPageData() {

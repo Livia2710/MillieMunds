@@ -1,6 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
+import { findCampaignMembership } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import type { BaseRank } from '@/lib/generated/prisma'
 import type { CharacterElement, CharacterCategory } from '@/lib/types/character'
@@ -40,7 +41,7 @@ export async function getCharactersByActiveCampaign() {
   const session = await auth()
   if (!session?.user?.id) return []
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, campaign: { archived: false } },
     select: { campaignId: true, role: true },
   })
@@ -110,7 +111,7 @@ export async function getCharacterById(id: string) {
   const session = await auth()
   if (!session?.user?.id) return null
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true },
     select: { campaignId: true, role: true },
   })
@@ -134,7 +135,7 @@ export async function getMyCharacter() {
   const session = await auth()
   if (!session?.user?.id) return null
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true },
   })
   if (!membership) return null

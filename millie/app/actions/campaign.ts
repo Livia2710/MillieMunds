@@ -1,7 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
-import { getActiveMembership, getRequestSession } from '@/lib/authorization'
+import { findCampaignMembership, findUniqueCampaignMembership, getActiveMembership, getRequestSession } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { validatedText } from '@/lib/validation'
@@ -47,7 +47,7 @@ export async function joinCampaign(code: string) {
   if (campaign.archived) throw new Error('Esta campanha está arquivada')
 
   // Verifica se já é membro
-  const existing = await prisma.campaignMember.findUnique({
+  const existing = await findUniqueCampaignMembership({
     where: {
       userId_campaignId: {
         userId: session.user.id,
@@ -104,7 +104,7 @@ export async function setCampaignActive(isActive: boolean) {
   if (!session?.user?.id) throw new Error('Não autenticado')
   if (typeof isActive !== 'boolean') throw new Error('Estado de campanha inválido')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER', campaign: { archived: false } },
     select: { campaignId: true },
   })
@@ -133,7 +133,7 @@ export async function setCampaignActive(isActive: boolean) {
 export async function getCampaignActivationState() {
   const session = await auth()
   if (!session?.user?.id) return null
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER', campaign: { archived: false } },
     select: { campaignId: true },
   })
@@ -195,13 +195,13 @@ export async function transferMastership(newMasterUserId: string) {
   if (!session?.user?.id) throw new Error('Não autenticado')
   newMasterUserId = validatedText(newMasterUserId, 'Jogador', { min: 1, max: 100 })
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
     include: { campaign: true },
   })
   if (!membership) throw new Error('Apenas o Mestre pode transferir a liderança')
 
-  const target = await prisma.campaignMember.findUnique({
+  const target = await findUniqueCampaignMembership({
     where: {
       userId_campaignId: {
         userId:     newMasterUserId,
@@ -243,7 +243,7 @@ export async function leaveCampaign() {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true },
   })
   if (!membership) throw new Error('Você não está em nenhuma campanha ativa')
@@ -273,7 +273,7 @@ export async function archiveCampaign() {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
   })
   if (!membership) throw new Error('Apenas o Mestre pode arquivar a campanha')

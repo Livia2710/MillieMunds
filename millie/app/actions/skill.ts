@@ -2,7 +2,7 @@
 
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import { requireActiveMembership, requireAdmin, requireUserId } from '@/lib/authorization'
+import { findCampaignMembership, requireActiveMembership, requireAdmin, requireUserId } from '@/lib/authorization'
 import { revalidatePath } from 'next/cache'
 import { calcCurrentRank, calcFirstSkillUnlock, calcSkillUsesRequired } from '@/lib/utils/rank'
 import { oneOf, validatedInteger, validatedText } from '@/lib/validation'
@@ -133,7 +133,7 @@ export async function getSkillsByCharacter(characterId: string) {
   if (!char) return null
 
   // verifica acesso via membership ativa — mesma lógica de getMyCharacter
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: {
       userId:     session.user.id,
       campaignId: char.campaignId,

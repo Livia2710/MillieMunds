@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { auth } from '@/auth'
-import { getActiveMembership, requireActiveMembership, requireUserId } from '@/lib/authorization'
+import { findCampaignMembership, getActiveMembership, requireActiveMembership, requireUserId } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { oneOf, validatedInteger, validatedText, validateImageUrl } from '@/lib/validation'
@@ -80,7 +80,7 @@ export async function unlockItem(itemId: string) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
     select: { campaignId: true },
   })
@@ -105,7 +105,7 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
     select: { campaignId: true },
   })
@@ -126,7 +126,7 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
     })
     if (!character?.playerId) throw new Error('Personagem de jogador não encontrado nesta campanha')
 
-    const playerMembership = await prisma.campaignMember.findFirst({
+    const playerMembership = await findCampaignMembership({
       where: { campaignId: membership.campaignId, userId: character.playerId, role: 'PLAYER', active: true },
       select: { id: true },
     })
@@ -161,7 +161,7 @@ export async function transferInventoryItem(itemId: string, characterId: string 
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
     select: { campaignId: true },
   })
@@ -187,7 +187,7 @@ export async function transferInventoryItem(itemId: string, characterId: string 
       select: { playerId: true, name: true },
     })
     if (!character?.playerId) throw new Error('Personagem de jogador não encontrado nesta campanha')
-    const playerMembership = await prisma.campaignMember.findFirst({
+    const playerMembership = await findCampaignMembership({
       where: { campaignId: membership.campaignId, userId: character.playerId, role: 'PLAYER', active: true },
       select: { id: true },
     })
@@ -261,7 +261,7 @@ export async function transferInventoryItem(itemId: string, characterId: string 
 export async function getPlayerInventoryTransferTargets() {
   const session = await auth()
   if (!session?.user?.id) return []
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'PLAYER', campaign: { archived: false } },
     select: { campaignId: true },
   })
@@ -289,7 +289,7 @@ export async function transferPlayerInventoryItem(itemId: string, targetCharacte
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
   const userId = session.user.id
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId, active: true, role: 'PLAYER', campaign: { archived: false } },
     select: { campaignId: true },
   })
@@ -371,7 +371,7 @@ export async function getPlayerCharactersForActiveCampaign() {
   const session = await auth()
   if (!session?.user?.id) return []
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
     select: { campaignId: true },
   })
@@ -415,7 +415,7 @@ export async function createInventoryItem(data: {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
   })
   if (!membership) throw new Error('Sem campanha ativa como Mestre')
@@ -533,7 +533,7 @@ export async function changeEquipmentDurability(itemId: string, action: 'wear' |
 export async function useHealingPotion(itemId: string) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true }, select: { campaignId: true, role: true } })
+  const membership = await findCampaignMembership({ where: { userId: session.user.id, active: true }, select: { campaignId: true, role: true } })
   if (!membership) throw new Error('Sem campanha ativa')
 
   const result = await prisma.$transaction(async tx => {
@@ -579,7 +579,7 @@ export async function deleteInventoryItem(itemId: string) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
     select: { campaignId: true },
   })
@@ -608,7 +608,7 @@ export async function updateInventoryItem(
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
     select: { campaignId: true },
   })

@@ -1,6 +1,7 @@
 import PageCorners from '@/componentes/ui/PageCorners'
 import { notFound } from "next/navigation"
 import { auth } from "@/auth"
+import { findCampaignMembership } from "@/lib/authorization"
 import { prisma } from "@/lib/prisma"
 import { getCharacterById } from "@/app/actions/character/profile"
 import CharacterDetails from "@/componentes/personagens/CharacterDetails"
@@ -20,7 +21,7 @@ export default async function CharacterDetailsPage({ params }: Props) {
     if (raw.playerId === session.user.id) {
       canEditStory = true
     } else {
-      const membership = await prisma.campaignMember.findFirst({
+      const membership = await findCampaignMembership({
         where: { userId: session.user.id, active: true, role: "MASTER" },
       })
       canEditStory = !!membership

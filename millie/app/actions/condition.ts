@@ -4,7 +4,7 @@ import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { CONDITION_LABELS, MANUAL_CONDITIONS, type ManualCondition } from '@/lib/utils/conditions'
-import { requireActiveMembership, requireCharacterInActiveCampaign, requireUserId } from '@/lib/authorization'
+import { findCampaignMembership, requireActiveMembership, requireCharacterInActiveCampaign, requireUserId } from '@/lib/authorization'
 import { validatedText } from '@/lib/validation'
 
 export async function addCondition(characterId: string, type: ManualCondition) {
@@ -33,7 +33,7 @@ export async function removeCondition(conditionId: string) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
+  const membership = await findCampaignMembership({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
   if (!membership) throw new Error('Apenas o Mestre pode remover condições')
   const condition = await prisma.characterCondition.findFirst({ where: { id: conditionId, character: { campaignId: membership.campaignId } }, select: { id: true } })
   if (!condition) throw new Error('Condição não encontrada nesta campanha')
@@ -56,7 +56,7 @@ export async function getActiveConditions(characterId: string) {
     select: { playerId: true, campaignId: true },
   })
   if (!character) return []
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, campaignId: character.campaignId, active: true }, select: { role: true } })
+  const membership = await findCampaignMembership({ where: { userId: session.user.id, campaignId: character.campaignId, active: true }, select: { role: true } })
   if (!membership || (membership.role !== 'MASTER' && character.playerId !== session.user.id)) return []
   const conditions = await prisma.characterCondition.findMany({
     where: { characterId, removedAt: null, character: { campaignId: character.campaignId } },

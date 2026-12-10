@@ -1,7 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
-import { isAdminEmail } from '@/lib/authorization'
+import { findCampaignMembership, isAdminEmail } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import type { BaseRank, RacePath } from '@/lib/generated/prisma'
 import { revalidatePath } from 'next/cache'
@@ -15,7 +15,7 @@ import { applyRaceAttributeModifiers } from '@/lib/utils/raceTraits'
 export async function unlockCharacter(characterId: string) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
+  const membership = await findCampaignMembership({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
   if (!membership) throw new Error('Apenas o Mestre pode liberar personagens')
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: membership.campaignId }, select: { id: true } })
   if (!character) throw new Error('Personagem não encontrado nesta campanha')
@@ -54,7 +54,7 @@ export async function createCharacter(data: {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
   })
   if (!membership) throw new Error('Sem campanha ativa como Mestre')
@@ -142,7 +142,7 @@ export async function createPlayerCharacter(data: {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'PLAYER' },
   })
   if (!membership) throw new Error('Sem campanha ativa')
@@ -228,7 +228,7 @@ export async function createPlayerCharacter(data: {
 export async function getUniverses() {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true },
     select: { campaignId: true },
   })
@@ -278,7 +278,7 @@ export async function getMasterPageData() {
   const session = await auth()
   if (!session?.user?.id) return null
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
     include: {
       campaign: {
@@ -383,7 +383,7 @@ export async function getMasterPageData() {
 export async function adjustCharacterCurrency(characterId: string, delta: number) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
+  const membership = await findCampaignMembership({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
   if (!membership) throw new Error('Apenas o Mestre pode ajustar moedas')
   validatedInteger(delta, 'Variação em Estilhaços', -1_000_000, 1_000_000)
   if (!delta) throw new Error('Informe uma variação diferente de zero')
@@ -399,7 +399,7 @@ export async function getSpecialCards(characterId: string) {
   if (!session?.user?.id) return []
   const character = await prisma.character.findFirst({ where: { id: characterId, campaign: { members: { some: { userId: session.user.id, active: true } } } }, select: { playerId: true, campaignId: true } })
   if (!character) return []
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, campaignId: character.campaignId, active: true }, select: { role: true } })
+  const membership = await findCampaignMembership({ where: { userId: session.user.id, campaignId: character.campaignId, active: true }, select: { role: true } })
   if (!membership || (membership.role !== 'MASTER' && character.playerId !== session.user.id)) return []
 
   return prisma.specialCard.findMany({
@@ -430,7 +430,7 @@ export async function consumeSpecialCard(cardId: string) {
 export async function resetSpecialCardsForNewScene() {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
+  const membership = await findCampaignMembership({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
   if (!membership) throw new Error('Apenas o Mestre pode iniciar uma nova cena')
   await prisma.character.updateMany({ where: { campaignId: membership.campaignId }, data: { specialCardUsedThisScene: false } })
   revalidatePath('/mestre')
@@ -440,7 +440,7 @@ export async function resetSpecialCardsForNewScene() {
 export async function spendAttributePoint(characterId: string, attribute: 'agilidade' | 'inteligencia' | 'forca' | 'vigor' | 'sorte') {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
-  const membership = await prisma.campaignMember.findFirst({ where: { userId: session.user.id, active: true, role: 'PLAYER' }, select: { campaignId: true } })
+  const membership = await findCampaignMembership({ where: { userId: session.user.id, active: true, role: 'PLAYER' }, select: { campaignId: true } })
   if (!membership) throw new Error('Sem campanha ativa como jogador')
   const result = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT "id" FROM "Character" WHERE "id" = ${characterId} FOR UPDATE`
@@ -469,7 +469,7 @@ export async function addXp(characterId: string, amount: number) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
   })
   if (!membership) throw new Error('Apenas o Mestre pode conceder XP')
@@ -577,7 +577,7 @@ export async function applyRaceEvolution(
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
   })
   if (!membership) throw new Error('Apenas o Mestre pode aplicar evolução de raça')
@@ -663,7 +663,7 @@ export async function updateCharacterPoints(
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'PLAYER' },
     select: { campaignId: true },
   })
@@ -711,7 +711,7 @@ export async function deleteCharacter(characterId: string) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
   })
   if (!membership) throw new Error('Apenas o Mestre pode excluir personagens')
@@ -735,7 +735,7 @@ export async function updateCharacterHistory(characterId: string, story: string)
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true },
     select: { campaignId: true, role: true },
   })
@@ -784,7 +784,7 @@ export async function updateCharacter(
   const image = data.image === undefined ? undefined : validateImageUrl(data.image, 'Imagem') ?? null
   const portraitImage = data.portraitImage === undefined ? undefined : validateImageUrl(data.portraitImage, 'Recorte do retrato') ?? null
 
-  const membership = await prisma.campaignMember.findFirst({
+  const membership = await findCampaignMembership({
     where: { userId: session.user.id, active: true, role: 'MASTER' },
   })
   if (!membership) throw new Error('Apenas o Mestre pode editar personagens')

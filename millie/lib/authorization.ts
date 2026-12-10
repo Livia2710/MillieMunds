@@ -1,6 +1,15 @@
 import { auth } from '@/auth'
 import { cache } from 'react'
 import { prisma } from '@/lib/prisma'
+import type { Prisma } from '@/lib/generated/prisma'
+
+export async function findCampaignMembership<T extends Prisma.CampaignMemberFindFirstArgs>(args: Prisma.SelectSubset<T, Prisma.CampaignMemberFindFirstArgs>): Promise<Prisma.Result<typeof prisma.campaignMember, T, 'findFirst'>> {
+  return prisma.campaignMember.findFirst<T>(args)
+}
+
+export async function findUniqueCampaignMembership<T extends Prisma.CampaignMemberFindUniqueArgs>(args: Prisma.SelectSubset<T, Prisma.CampaignMemberFindUniqueArgs>): Promise<Prisma.Result<typeof prisma.campaignMember, T, 'findUnique'>> {
+  return prisma.campaignMember.findUnique<T>(args)
+}
 
 export const getRequestSession = cache(async () => auth())
 
@@ -28,7 +37,7 @@ export async function requireAdmin() {
 }
 
 export const getActiveMembership = cache(async (userId: string, role?: 'MASTER' | 'PLAYER') => {
-  return prisma.campaignMember.findFirst({
+  return findCampaignMembership({
     where: { userId, active: true, campaign: { archived: false }, ...(role ? { role } : {}) },
     select: { id: true, userId: true, campaignId: true, role: true },
   })

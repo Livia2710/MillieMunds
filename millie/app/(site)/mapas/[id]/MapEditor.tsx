@@ -15,13 +15,15 @@ import {
   Trash2,
   LoaderCircle,
 } from "lucide-react";
-import { beginExplorationMapEdit, finishExplorationMap, resetExplorationMap, saveExplorationMap } from "@/app/actions/exploration/maps";
+import { resetExplorationMap } from "@/app/actions/exploration/maps";
 import { getExplorationAssets, getExplorationMap, getExplorationProgress } from "@/app/actions/exploration/queries";
-import { getExplorationPresence } from "@/app/actions/exploration/presence";
 import MillieImageUpload from "@/componentes/ui/MillieImageUpload";
-import { useMapDialog } from "@/componentes/mapas/useMapDialog";
-import { useVisiblePolling } from "@/lib/hooks/useVisiblePolling";
 import { useToast } from "@/componentes/ui/ToastProvider";
+import { FloorDialog, FloorTabs, MapPresenceList } from "@/componentes/mapas/editor/FloorControls";
+import { ObjectTypeButtons, RoomConnectionLines, TYPE_NAMES } from "@/componentes/mapas/editor/MapEditorControls";
+import { useMapEditorPresence } from "@/componentes/mapas/editor/useMapEditorPresence";
+import { useMapEditorPersistence } from "@/componentes/mapas/editor/useMapEditorPersistence";
+import { useMapDialog } from "@/componentes/mapas/useMapDialog";
 import { normalizeAccess } from "@/lib/utils/exploration";
 import type {
   MapAccess,
@@ -30,13 +32,6 @@ import type {
   MapRoom,
 } from "@/lib/types/exploration";
 
-const TYPE_NAMES = {
-  scene: "Cena",
-  item: "Item",
-  character: "Personagem",
-  portal: "Portal",
-  mission: "Missão",
-} as const;
 const GRID = { cols: 8, rows: 6 },
   GAP = 0.8;
 const SIZES = [
@@ -126,7 +121,6 @@ export default function MapEditor() {
   const [speakerCropRequest, setSpeakerCropRequest] = useState(0);
   const [preview, setPreview] = useState(false);
   const [editing, setEditing] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [discoveries, setDiscoveries] = useState<
@@ -140,22 +134,22 @@ export default function MapEditor() {
       createdAt: Date;
     }>
   >([]);
-  const [presence, setPresence] = useState<
-    Array<{
-      userId: string;
-      playerName: string;
-      playerImage: string | null;
-      characterName: string | null;
-      mapId: string;
-      roomId: string;
-      updatedAt: Date;
-    }>
-  >([]);
+  const presence = useMapEditorPresence(id);
   const [floorModal, setFloorModal] = useState<
     { mode: "create" } | { mode: "rename"; floorId: string } | null
   >(null);
   const [floorName, setFloorName] = useState("");
   const [roomChoiceSearch, setRoomChoiceSearch] = useState("");
+  const persistence = useMapEditorPersistence(
+    id,
+    name,
+    rooms,
+    floors,
+    setEditing,
+    setPreview,
+    setError,
+  );
+  const { saving, save, reopen } = persistence;
   const room =
     rooms.find(
       (r) => r.id === selected && (r.floorId ?? "ground") === floorId,
@@ -186,14 +180,6 @@ export default function MapEditor() {
       setError(e instanceof Error ? e.message : "Falha ao carregar"),
     );
   }, [load]);
-  const refreshPresence = useCallback(async () => {
-    try {
-      setPresence(await getExplorationPresence(id));
-    } catch {
-      setPresence([]);
-    }
-  }, [id]);
-  useVisiblePolling(refreshPresence, 8000);
   const editRoom = (rid: string, fn: (r: MapRoom) => MapRoom) =>
     setRooms((prev) => prev.map((r) => (r.id === rid ? fn(r) : r)));
   const updateClass = (patch: Partial<NonNullable<MapRoom["class"]>>) => {
@@ -269,42 +255,6 @@ export default function MapEditor() {
       ],
     }));
     setSelectedObjectId(objectId);
-  }
-
-  async function save(publish = false) {
-    setSaving(true);
-    setError("");
-    try {
-      await saveExplorationMap(id, name, rooms, floors);
-      if (publish) {
-        await finishExplorationMap(id);
-        setEditing(false);
-        toast.success("Mapa salvo e publicado!");
-      } else toast.success("Alterações salvas com sucesso!");
-    } catch (e) {
-      const message =
-        e instanceof Error ? e.message : "Não foi possível salvar";
-      setError(message);
-      toast.error(message);
-    } finally {
-      setSaving(false);
-    }
-  }
-  async function reopen() {
-    setSaving(true);
-    try {
-      await beginExplorationMapEdit(id);
-      setEditing(true);
-      setPreview(false);
-      toast.success("Edição do mapa iniciada.");
-    } catch (e) {
-      const message =
-        e instanceof Error ? e.message : "Não foi possível editar";
-      setError(message);
-      toast.error(message);
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function resetDiscoveries() {
@@ -440,38 +390,16 @@ export default function MapEditor() {
           </div>
 
           <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-2 lg:h-[calc(100%-3rem)]">
-            <div className="flex flex-col gap-1">
-              {floors.map((f) => (
-                <button
-                  key={f.id}
-                  onDoubleClick={() => {
-                    setFloorName(f.name);
-                    setFloorModal({ mode: "rename", floorId: f.id });
-                  }}
-                  onClick={() => {
-                    setFloorId(f.id);
-                    setSelected(
-                      rooms.find((r) => r.floorId === f.id)?.id ?? "",
-                    );
-                  }}
-                  className={`border border-dourado/50 px-3 py-2 text-left text-xs ${floorId === f.id ? "bg-dourado/10 text-bege-claro" : "text-bege-medio"}`}
-                  title="Clique para abrir, duplo clique para renomear"
-                >
-                  {f.name}
-                </button>
-              ))}
-              {editing && (
-                <button
-                  onClick={() => {
-                    setFloorName("");
-                    setFloorModal({ mode: "create" });
-                  }}
-                  className="border border-bege-escuro/30 px-3 py-2 text-xs uppercase"
-                >
-                  + Andar
-                </button>
-              )}
-            </div>
+            <FloorTabs
+              floors={floors}
+              floorId={floorId}
+              rooms={rooms}
+              editing={editing}
+              setFloorName={setFloorName}
+              setFloorModal={setFloorModal}
+              setFloorId={setFloorId}
+              setSelected={setSelected}
+            />
             <div className="relative mx-auto aspect-[4/3] max-h-[min(54vh,560px)] w-full max-w-5xl overflow-hidden border border-bege-medio/50 bg-[#25172a] lg:h-full lg:aspect-auto">
               {!preview && (
                 <div
@@ -483,39 +411,7 @@ export default function MapEditor() {
                   }}
                 />
               )}
-              {!preview && (
-                <svg
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-10 h-full w-full"
-                >
-                  {rooms
-                    .filter((r) => (r.floorId ?? "ground") === floorId)
-                    .flatMap((r) =>
-                      r.connections
-                        .filter(
-                          (c) =>
-                            rooms.find((other) => other.id === c.roomId)
-                              ?.floorId === floorId && r.id < c.roomId,
-                        )
-                        .map((c) => {
-                          const other = rooms.find(
-                            (other) => other.id === c.roomId,
-                          )!;
-                          return (
-                            <line
-                              key={`${r.id}-${other.id}`}
-                              x1={`${r.x + r.width / 2}%`}
-                              y1={`${r.y + r.height / 2}%`}
-                              x2={`${other.x + other.width / 2}%`}
-                              y2={`${other.y + other.height / 2}%`}
-                              stroke="#d8b77a"
-                              strokeWidth="2"
-                            />
-                          );
-                        }),
-                    )}
-                </svg>
-              )}
+              {!preview && <RoomConnectionLines rooms={rooms} floorId={floorId} />}
               {rooms
                 .filter(
                   (r) =>
@@ -798,58 +694,13 @@ export default function MapEditor() {
           </div>
         </section>
 
-        {floorModal && (
-          <div
-            className="fixed inset-0 z-[100] grid place-items-center bg-black/75 p-4"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setFloorModal(null);
-            }}
-          >
-            <form
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="floor-modal-title"
-              onSubmit={submitFloor}
-              className="w-full max-w-md border border-bege-medio/50 bg-[#1d1020] p-6 text-bege-claro shadow-2xl"
-            >
-              <h2
-                id="floor-modal-title"
-                className="font-title text-lg uppercase tracking-widest"
-              >
-                {floorModal.mode === "create" ? "Novo andar" : "Renomear andar"}
-              </h2>
-              <label className="mt-5 block text-xs uppercase tracking-widest">
-                Nome do andar
-                <input
-                  autoFocus
-                  maxLength={60}
-                  value={floorName}
-                  onChange={(event) => setFloorName(event.target.value)}
-                  placeholder="Ex.: Porão, 2º andar"
-                  className="mt-2 w-full border border-bege-escuro/40 bg-black/20 px-3 py-3 text-sm normal-case tracking-normal outline-none focus:border-bege-medio"
-                />
-              </label>
-              <div className="mt-6 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFloorModal(null)}
-                  className="border border-bege-escuro/40 px-4 py-2 text-xs uppercase tracking-widest"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={!floorName.trim()}
-                  className="border border-bege-medio/50 bg-roxo px-4 py-2 text-xs uppercase tracking-widest disabled:opacity-50"
-                >
-                  {floorModal.mode === "create"
-                    ? "Adicionar andar"
-                    : "Salvar nome"}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
+        <FloorDialog
+          floorModal={floorModal}
+          floorName={floorName}
+          setFloorName={setFloorName}
+          setFloorModal={setFloorModal}
+          submitFloor={submitFloor}
+        />
 
         <aside className="space-y-4 border border-bege-escuro/25 bg-roxo-escuro/30 p-4 lg:sticky lg:top-24 lg:h-[calc(100dvh-12rem)] lg:overflow-y-auto">
           <h2 className="font-title text-sm uppercase tracking-widest">
@@ -857,45 +708,7 @@ export default function MapEditor() {
               room?.name ??
               "Sala"}
           </h2>
-          {presence.length > 0 && (
-            <section className="space-y-2 border-b border-bege-escuro/20 pb-3">
-              <h3 className="text-[10px] uppercase tracking-widest text-bege-medio">
-                Jogadores neste mapa ({presence.length})
-              </h3>
-              {presence.map((player) => (
-                <div
-                  key={player.userId}
-                  className="flex items-center gap-2 text-xs"
-                >
-                  <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full border border-bege-escuro/30 bg-roxo-escuro">
-                    {player.playerImage ? (
-                      <img
-                        src={player.playerImage}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      player.playerName.slice(0, 1).toUpperCase()
-                    )}
-                  </span>
-                  <span className="min-w-0">
-                    <strong className="block truncate">
-                      {player.characterName ?? player.playerName}
-                    </strong>
-                    <span className="text-[9px] text-bege-escuro/60">
-                      {player.playerName}
-                      {player.characterName
-                        ? ` · ${player.characterName}`
-                        : ""}{" "}
-                      ·{" "}
-                      {rooms.find((r) => r.id === player.roomId)?.name ??
-                        "Sala atual"}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </section>
-          )}
+          <MapPresenceList presence={presence} rooms={rooms} />
           {editing && room && (
             <>
               <section className="space-y-2">
@@ -912,20 +725,7 @@ export default function MapEditor() {
                     {TYPE_NAMES[o.type]} · {o.title}
                   </button>
                 ))}
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(["scene", "item", "character", "portal"] as const).map(
-                    (t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => addObject(t)}
-                        className="border border-bege-escuro/25 py-2 text-[10px] uppercase"
-                      >
-                        + {TYPE_NAMES[t]}
-                      </button>
-                    ),
-                  )}
-                </div>
+                <ObjectTypeButtons onAdd={addObject} />
               </section>
             </>
           )}

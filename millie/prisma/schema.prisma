@@ -57,6 +57,7 @@ model User {
   sessions            Session[]
   memberships         CampaignMember[]
   inboxNotifications  Notification[]
+  campaignEventsAsActor CampaignEvent[] @relation("CampaignEventActor")
   explorationPresence CampaignExplorationPresence[]
   grimoireAuditEntries GrimoireAuditEntry[] @relation("GrimoireAuditActor")
 }
@@ -119,6 +120,7 @@ model Campaign {
   mapMissionProgress     MapMissionProgress[]
   atlasDiscoveries       AtlasDiscovery[]
   grimoireAuditEntries   GrimoireAuditEntry[]
+  events                 CampaignEvent[]
 }
 
 model CampaignMember {
@@ -439,6 +441,7 @@ model Character {
   ritualProgress     CharacterRitual[]
   elementalAffinities CharacterElementAffinity[]
   grimoireAuditEntries GrimoireAuditEntry[]
+  eventsAsTarget       CampaignEvent[]      @relation("CampaignEventTarget")
 
   conditions          CharacterCondition[]
   explorationPresence CampaignExplorationPresence[]
@@ -702,15 +705,38 @@ model SecurityRateLimit {
 }
 
 model Notification {
-  id        String    @id @default(cuid())
-  userId    String
-  type      String
-  title     String
-  message   String
-  href      String
-  createdAt DateTime  @default(now())
-  readAt    DateTime?
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String         @id @default(cuid())
+  userId          String
+  type            String
+  title           String
+  message         String
+  href            String
+  createdAt       DateTime       @default(now())
+  readAt          DateTime?
+  campaignEventId String?
+  inInbox         Boolean        @default(true)
+  toastSeenAt     DateTime?
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaignEvent   CampaignEvent? @relation(fields: [campaignEventId], references: [id], onDelete: SetNull)
 
   @@index([userId, readAt, createdAt])
+  @@index([userId, toastSeenAt, createdAt])
+  @@unique([campaignEventId, userId])
+}
+
+model CampaignEvent {
+  id                String        @id @default(cuid())
+  campaignId        String
+  actorUserId       String?
+  targetCharacterId String?
+  type              String
+  summary           String
+  createdAt         DateTime      @default(now())
+  campaign          Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  actor             User?        @relation("CampaignEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  targetCharacter   Character?   @relation("CampaignEventTarget", fields: [targetCharacterId], references: [id], onDelete: SetNull)
+  notifications     Notification[]
+
+  @@index([campaignId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([campaignId, targetCharacterId, createdAt(sort: Desc)])
 }

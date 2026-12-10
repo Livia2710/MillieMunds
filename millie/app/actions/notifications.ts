@@ -12,12 +12,12 @@ export async function getMyNotifications(limit = 50) {
 
   const [notifications, unreadCount] = await Promise.all([
     prisma.notification.findMany({
-      where: { userId },
+      where: { userId, inInbox: true },
       orderBy: { createdAt: 'desc' },
       take,
       select: { id: true, type: true, title: true, message: true, href: true, createdAt: true, readAt: true },
     }),
-    prisma.notification.count({ where: { userId, readAt: null } }),
+    prisma.notification.count({ where: { userId, inInbox: true, readAt: null } }),
   ])
   return { notifications, unreadCount }
 }
@@ -27,9 +27,10 @@ export async function markNotificationRead(notificationId: string) {
   if (!session?.user?.id) throw new Error('Não autenticado')
   if (typeof notificationId !== 'string' || notificationId.length > 100) throw new Error('Notificação inválida')
 
+  const readAt = new Date()
   await prisma.notification.updateMany({
-    where: { id: notificationId, userId: session.user.id, readAt: null },
-    data: { readAt: new Date() },
+    where: { id: notificationId, userId: session.user.id, inInbox: true, readAt: null },
+    data: { readAt, toastSeenAt: readAt },
   })
   revalidatePath('/notificacoes')
 }
@@ -37,9 +38,10 @@ export async function markNotificationRead(notificationId: string) {
 export async function markAllNotificationsRead() {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
+  const readAt = new Date()
   await prisma.notification.updateMany({
-    where: { userId: session.user.id, readAt: null },
-    data: { readAt: new Date() },
+    where: { userId: session.user.id, inInbox: true, readAt: null },
+    data: { readAt, toastSeenAt: readAt },
   })
   revalidatePath('/notificacoes')
 }

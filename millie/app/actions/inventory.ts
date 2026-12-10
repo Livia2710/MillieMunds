@@ -6,6 +6,7 @@ import { getActiveMembership, requireActiveMembership, requireUserId } from '@/l
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { oneOf, validatedInteger, validatedText, validateImageUrl } from '@/lib/validation'
+import { createSlug } from '@/lib/utils/slug'
 import { createUserNotification } from '@/lib/notifications'
 import { sanitizeRichContent } from '@/lib/rich-content'
 import { calcInventoryCapacity } from '@/lib/utils/inventory'
@@ -457,12 +458,7 @@ export async function createInventoryItem(data: {
     : data.effect === undefined ? undefined : validatedText(data.effect, 'Efeito', { max: 2_000 })
   const worldSlug = data.worldSlug === undefined ? undefined : validatedText(data.worldSlug, 'Mundo', { max: 120 })
   const chapters = validateChapters(data.chapters)
-  const slug = name
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '')
+  const slug = createSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')
 
   const itemId = await prisma.$transaction(async (tx) => {

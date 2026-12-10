@@ -6,14 +6,11 @@ import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { validatedText, validateImageUrl } from '@/lib/validation'
 import { sanitizeRichContent } from '@/lib/rich-content'
+import { createSlug } from '@/lib/utils/slug'
 
 const MAX_CHAPTERS = 200
 const MAX_CHAPTER_LENGTH = 1_000_000
 const MAX_BOOK_BYTES = 4_000_000
-
-function makeSlug(name: string) {
-  return name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-}
 
 function validateChapters(value: unknown) {
   if (!Array.isArray(value) || value.length > MAX_CHAPTERS) throw new Error('A lista pode ter no máximo 200 capítulos')
@@ -79,7 +76,7 @@ export async function createWorld(data: {
   const coverColor = validatedText(data.coverColor, 'Cor da capa', { min: 1, max: 40 })
   const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') : undefined
   const chapters = validateChapters(data.chapters)
-  const slug = makeSlug(name)
+  const slug = createSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')
   const duplicate = await prisma.world.findFirst({ where: { campaignId: membership.campaignId, slug }, select: { id: true } })
   if (duplicate) throw new Error('Já existe um mundo com esse nome nesta campanha')
@@ -108,7 +105,7 @@ export async function updateWorld(worldId: string, data: {
   const coverColor = validatedText(data.coverColor, 'Cor da capa', { min: 1, max: 40 })
   const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') ?? null : null
   const chapters = validateChapters(data.chapters)
-  const slug = makeSlug(name)
+  const slug = createSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')
   const duplicate = await prisma.world.findFirst({ where: { campaignId: membership.campaignId, slug, id: { not: worldId } }, select: { id: true } })
   if (duplicate) throw new Error('Já existe um mundo com esse nome nesta campanha')
@@ -149,7 +146,7 @@ export async function renameWorld(worldId: string, value: string) {
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId } })
   if (!world) throw new Error('Mundo não encontrado nesta campanha')
   const name = validatedText(value, 'Nome do mundo', { min: 2, max: 120 })
-  const slug = makeSlug(name)
+  const slug = createSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')
   const duplicate = await prisma.world.findFirst({ where: { campaignId: membership.campaignId, slug, id: { not: worldId } }, select: { id: true } })
   if (duplicate) throw new Error('Já existe um mundo com esse nome nesta campanha')

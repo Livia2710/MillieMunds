@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { oneOf, validatedText, validateImageUrl } from '@/lib/validation'
 import { sanitizeRichContent } from '@/lib/rich-content'
+import { createSlug } from '@/lib/utils/slug'
 
 const ITEM_RARITIES = ['comum', 'incomum', 'raro', 'epico', 'lendario', 'mitico'] as const
 
@@ -66,7 +67,7 @@ export async function updateInventoryBook(itemId: string, data: {
   const coverColor = data.coverColor ? validatedText(data.coverColor, 'Cor da capa', { max: 40 }) : null
   const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') ?? null : null
   const chapters = validateChapters(data.chapters) ?? []
-  const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+  const slug = createSlug(name)
   if (!slug) throw new Error('O título precisa conter letras ou números')
   const duplicate = await prisma.inventoryItem.findFirst({ where: { campaignId: membership.campaignId, slug, id: { not: itemId } }, select: { id: true } })
   if (duplicate) throw new Error('Já existe um item com esse nome nesta campanha')
@@ -102,7 +103,7 @@ export async function renameBook(itemId: string, value: string) {
   const item = await prisma.inventoryItem.findFirst({ where: { id: itemId, campaignId: membership.campaignId, category: 'livro' } })
   if (!item) throw new Error('Livro não encontrado nesta campanha')
   const name = validatedText(value, 'Título do livro', { min: 1, max: 120 })
-  const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+  const slug = createSlug(name)
   if (!slug) throw new Error('O título precisa conter letras ou números')
   const duplicate = await prisma.inventoryItem.findFirst({ where: { campaignId: membership.campaignId, slug, id: { not: itemId } }, select: { id: true } })
   if (duplicate) throw new Error('Já existe um item com esse nome nesta campanha')

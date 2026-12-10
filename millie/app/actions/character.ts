@@ -397,7 +397,7 @@ export async function adjustCharacterCurrency(characterId: string, delta: number
 export async function getSpecialCards(characterId: string) {
   const session = await auth()
   if (!session?.user?.id) return []
-  const character = await prisma.character.findFirst({ where: { id: characterId, campaign: { members: { some: { userId: session.user.id, active: true } } } }, select: { playerId: true, campaignId: true } })
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaign: { archived: false, members: { some: { userId: session.user.id, active: true } } } }, select: { playerId: true, campaignId: true } })
   if (!character) return []
   const membership = await findCampaignMembership({ where: { userId: session.user.id, campaignId: character.campaignId, active: true }, select: { role: true } })
   if (!membership || (membership.role !== 'MASTER' && character.playerId !== session.user.id)) return []
@@ -411,7 +411,7 @@ export async function getSpecialCards(characterId: string) {
 export async function consumeSpecialCard(cardId: string) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
-  const card = await prisma.specialCard.findFirst({ where: { id: cardId, isAvailable: true, character: { playerId: session.user.id, campaign: { members: { some: { userId: session.user.id, active: true, role: 'PLAYER' } } } } }, select: { id: true, characterId: true } })
+  const card = await prisma.specialCard.findFirst({ where: { id: cardId, isAvailable: true, character: { playerId: session.user.id, campaign: { archived: false, members: { some: { userId: session.user.id, active: true, role: 'PLAYER' } } } } }, select: { id: true, characterId: true } })
   if (!card) throw new Error('Carta especial indisponível')
 
   await prisma.$transaction(async tx => {

@@ -3,12 +3,20 @@ import { cache } from 'react'
 import { prisma } from '@/lib/prisma'
 import type { Prisma } from '@/lib/generated/prisma'
 
-export async function findCampaignMembership<T extends Prisma.CampaignMemberFindFirstArgs>(args: Prisma.SelectSubset<T, Prisma.CampaignMemberFindFirstArgs>): Promise<Prisma.Result<typeof prisma.campaignMember, T, 'findFirst'>> {
-  return prisma.campaignMember.findFirst<T>(args)
+export async function findCampaignMembership<T extends Prisma.CampaignMemberFindFirstArgs>(args: T): Promise<Prisma.Result<typeof prisma.campaignMember, T, 'findFirst'>> {
+  const query = {
+    ...(args as object),
+    where: { AND: [args.where ?? {}, { campaign: { archived: false } }] },
+  } as Prisma.SelectSubset<T, Prisma.CampaignMemberFindFirstArgs>
+  return prisma.campaignMember.findFirst<T>(query)
 }
 
-export async function findUniqueCampaignMembership<T extends Prisma.CampaignMemberFindUniqueArgs>(args: Prisma.SelectSubset<T, Prisma.CampaignMemberFindUniqueArgs>): Promise<Prisma.Result<typeof prisma.campaignMember, T, 'findUnique'>> {
-  return prisma.campaignMember.findUnique<T>(args)
+export async function findUniqueCampaignMembership<T extends Prisma.CampaignMemberFindUniqueArgs>(args: T): Promise<Prisma.Result<typeof prisma.campaignMember, T, 'findUnique'>> {
+  const query = {
+    ...(args as object),
+    where: { AND: [args.where, { campaign: { archived: false } }] },
+  } as Prisma.SelectSubset<T, Prisma.CampaignMemberFindUniqueArgs>
+  return prisma.campaignMember.findUnique<T>(query)
 }
 
 export const getRequestSession = cache(async () => auth())

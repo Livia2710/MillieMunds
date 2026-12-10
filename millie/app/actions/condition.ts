@@ -52,7 +52,7 @@ export async function getActiveConditions(characterId: string) {
   if (!session?.user?.id) return []
 
   const character = await prisma.character.findFirst({
-    where: { id: characterId, campaign: { members: { some: { userId: session.user.id, active: true } } } },
+    where: { id: characterId, campaign: { archived: false, members: { some: { userId: session.user.id, active: true } } } },
     select: { playerId: true, campaignId: true },
   })
   if (!character) return []

@@ -21,11 +21,10 @@ import {
   chooseExplorationSceneOption,
   closeExplorationInteraction,
   discoverExplorationObject,
-  getExplorationRoomChoice,
-  getPlayerExplorationSnapshot,
-  heartbeatExplorationPresence,
   moveExplorationGroup,
-} from "@/app/actions/exploration";
+} from "@/app/actions/exploration/interactions";
+import { getExplorationRoomChoice, getPlayerExplorationSnapshot } from "@/app/actions/exploration/queries";
+import { heartbeatExplorationPresence } from "@/app/actions/exploration/presence";
 import type {
   MapSceneOption,
   PublicDoor,

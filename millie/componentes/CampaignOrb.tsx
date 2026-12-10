@@ -7,7 +7,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, Compass, Dices, Package, ScrollText, Shield, Users, X } from "lucide-react";
 import { useCampaign } from "@/lib/contexts/CampaignContext";
 import { useVisiblePolling } from "@/lib/hooks/useVisiblePolling";
-import { cancelExplorationRoomChoice, endMapClassSession, getActiveExplorationMap, getCampaignOrbState, getExplorationRoomChoice, startExplorationRoomChoice, startMapClassSession } from "@/app/actions/exploration";
+import { getActiveExplorationMap, getCampaignOrbState, getExplorationRoomChoice } from "@/app/actions/exploration/queries";
+import { cancelExplorationRoomChoice, endMapClassSession, startExplorationRoomChoice, startMapClassSession } from "@/app/actions/exploration/interactions";
 
 type RoomChoice = {id:string;mapId:string;roomId:string;title:string;description:string;options:Array<{id:string;label:string;targetRoomId:string}>}
 

@@ -15,16 +15,9 @@ import {
   Trash2,
   LoaderCircle,
 } from "lucide-react";
-import {
-  beginExplorationMapEdit,
-  finishExplorationMap,
-  getExplorationAssets,
-  getExplorationMap,
-  getExplorationPresence,
-  getExplorationProgress,
-  resetExplorationMap,
-  saveExplorationMap,
-} from "@/app/actions/exploration";
+import { beginExplorationMapEdit, finishExplorationMap, resetExplorationMap, saveExplorationMap } from "@/app/actions/exploration/maps";
+import { getExplorationAssets, getExplorationMap, getExplorationProgress } from "@/app/actions/exploration/queries";
+import { getExplorationPresence } from "@/app/actions/exploration/presence";
 import MillieImageUpload from "@/componentes/ui/MillieImageUpload";
 import { useMapDialog } from "@/componentes/mapas/useMapDialog";
 import { useVisiblePolling } from "@/lib/hooks/useVisiblePolling";

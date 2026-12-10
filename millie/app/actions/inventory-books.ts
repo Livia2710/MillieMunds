@@ -4,33 +4,10 @@ import { requireActiveMembership, requireUserId } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { oneOf, validatedText, validateImageUrl } from '@/lib/validation'
-import { sanitizeRichContent } from '@/lib/rich-content'
+import { sanitizeChapterRecord, validateChapterList } from '@/lib/utils/chapters'
 import { createSlug } from '@/lib/utils/slug'
 
 const ITEM_RARITIES = ['comum', 'incomum', 'raro', 'epico', 'lendario', 'mitico'] as const
-
-function validateChapters(value: unknown) {
-  if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.length > 200) throw new Error('A lista pode ter no máximo 200 capítulos')
-  const chapters = value.map((chapter) => {
-    if (!chapter || typeof chapter !== 'object') throw new Error('Capítulo inválido')
-    const data = chapter as { title?: unknown; content?: unknown }
-    return {
-      title: validatedText(data.title, 'Título do capítulo', { max: 160 }),
-      content: sanitizeRichContent(validatedText(data.content, 'Conteúdo do capítulo', { max: 1_000_000, trim: false })),
-    }
-  })
-  if (chapters.reduce((sum, chapter) => sum + Buffer.byteLength(chapter.content, 'utf8'), 0) > 4_000_000) {
-    throw new Error('O conteúdo total excede o limite de 4 MB')
-  }
-  return chapters
-}
-
-
-function safeBook<T extends { chapters: { content: string }[] }>(book: T): T {
-  return { ...book, chapters: book.chapters.map((chapter) => ({ ...chapter, content: sanitizeRichContent(chapter.content) })) } as T
-}
-
 
 export async function getBooksForMasterPanel() {
   const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
@@ -39,7 +16,7 @@ export async function getBooksForMasterPanel() {
     include: { chapters: { orderBy: { order: 'asc' } } },
     orderBy: { name: 'asc' },
   })
-  return books.map((book) => safeBook(book))
+  return books.map((book) => sanitizeChapterRecord(book))
 }
 
 export async function getBookForEditor(itemId: string) {
@@ -49,7 +26,7 @@ export async function getBookForEditor(itemId: string) {
     include: { chapters: { orderBy: { order: 'asc' } } },
   })
   if (!book) return null
-  return safeBook(book)
+  return sanitizeChapterRecord(book)
 }
 
 export async function updateInventoryBook(itemId: string, data: {
@@ -66,7 +43,7 @@ export async function updateInventoryBook(itemId: string, data: {
   const coverType = oneOf(data.coverType, 'Tipo de capa', ['color', 'image'] as const)
   const coverColor = data.coverColor ? validatedText(data.coverColor, 'Cor da capa', { max: 40 }) : null
   const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') ?? null : null
-  const chapters = validateChapters(data.chapters) ?? []
+  const chapters = validateChapterList(data.chapters, true) ?? []
   const slug = createSlug(name)
   if (!slug) throw new Error('O título precisa conter letras ou números')
   const duplicate = await prisma.inventoryItem.findFirst({ where: { campaignId: membership.campaignId, slug, id: { not: itemId } }, select: { id: true } })

@@ -8,7 +8,7 @@ import { revalidatePath } from 'next/cache'
 import { oneOf, validatedInteger, validatedText, validateImageUrl } from '@/lib/validation'
 import { createSlug } from '@/lib/utils/slug'
 import { createUserNotification } from '@/lib/notifications'
-import { sanitizeRichContent } from '@/lib/rich-content'
+import { sanitizeChapterRecord, validateChapterList } from '@/lib/utils/chapters'
 import { calcInventoryCapacity } from '@/lib/utils/inventory'
 import { getEquipmentMaxDurability, getEquipmentPrice, getEquipmentPropertyLimit } from '@/lib/utils/equipment'
 import { NATIVE_EQUIPMENT_EFFECTS, type EquipmentEffectRecord, type EquipmentEffectRule, type EquipmentSubtype } from '@/lib/types/inventory'
@@ -64,29 +64,6 @@ function validateEquipmentConfiguration(typeValue: unknown, subtypeValue: unknow
 
   return { equipmentType, equipmentSubtype: equipmentSubtype as EquipmentSubtype | null, equipmentEffects }
 }
-
-function validateChapters(value: unknown) {
-  if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.length > 200) throw new Error('A lista pode ter no máximo 200 capítulos')
-  const chapters = value.map((chapter) => {
-    if (!chapter || typeof chapter !== 'object') throw new Error('Capítulo inválido')
-    const data = chapter as { title?: unknown; content?: unknown }
-    return {
-      title: validatedText(data.title, 'Título do capítulo', { max: 160 }),
-      content: sanitizeRichContent(validatedText(data.content, 'Conteúdo do capítulo', { max: 1_000_000, trim: false })),
-    }
-  })
-  if (chapters.reduce((sum, chapter) => sum + Buffer.byteLength(chapter.content, 'utf8'), 0) > 4_000_000) {
-    throw new Error('O conteúdo total excede o limite de 4 MB')
-  }
-  return chapters
-}
-
-
-function safeBook<T extends { chapters: { content: string }[] }>(book: T): T {
-  return { ...book, chapters: book.chapters.map((chapter) => ({ ...chapter, content: sanitizeRichContent(chapter.content) })) } as T
-}
-
 
 export async function getItemsByActiveCampaign() {
   const session = await auth()
@@ -457,7 +434,7 @@ export async function createInventoryItem(data: {
     ? equipment.equipmentEffects.map(item => `${item.name}: ${item.description}`).join('\n').slice(0, 2_000)
     : data.effect === undefined ? undefined : validatedText(data.effect, 'Efeito', { max: 2_000 })
   const worldSlug = data.worldSlug === undefined ? undefined : validatedText(data.worldSlug, 'Mundo', { max: 120 })
-  const chapters = validateChapters(data.chapters)
+  const chapters = validateChapterList(data.chapters, true)
   const slug = createSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')
 
@@ -520,7 +497,7 @@ export async function getItemBySlug(slug: string) {
     return { ...item, viewerRole: membership.role, canUseConsumable }
   }
   if (item.category !== 'livro') return item
-  return safeBook(item)
+  return sanitizeChapterRecord(item)
 }
 
 export async function changeEquipmentDurability(itemId: string, action: 'wear' | 'repair' | 'replace') {

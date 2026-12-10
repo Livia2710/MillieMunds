@@ -5,32 +5,8 @@ import { getActiveMembership, requireActiveMembership, requireUserId } from '@/l
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { validatedText, validateImageUrl } from '@/lib/validation'
-import { sanitizeRichContent } from '@/lib/rich-content'
+import { sanitizeChapterRecord, validateChapterList } from '@/lib/utils/chapters'
 import { createSlug } from '@/lib/utils/slug'
-
-const MAX_CHAPTERS = 200
-const MAX_CHAPTER_LENGTH = 1_000_000
-const MAX_BOOK_BYTES = 4_000_000
-
-function validateChapters(value: unknown) {
-  if (!Array.isArray(value) || value.length > MAX_CHAPTERS) throw new Error('A lista pode ter no máximo 200 capítulos')
-  const chapters = value.map((chapter) => {
-    if (!chapter || typeof chapter !== 'object') throw new Error('Capítulo inválido')
-    const data = chapter as { title?: unknown; content?: unknown }
-    const title = validatedText(data.title, 'Título do capítulo', { max: 160 })
-    const rawContent = validatedText(data.content, 'Conteúdo do capítulo', { max: MAX_CHAPTER_LENGTH, trim: false })
-    return { title, content: sanitizeRichContent(rawContent) }
-  })
-  if (chapters.reduce((sum, chapter) => sum + Buffer.byteLength(chapter.content, 'utf8'), 0) > MAX_BOOK_BYTES) {
-    throw new Error('O conteúdo total excede o limite de 4 MB')
-  }
-  return chapters
-}
-
-
-function safeWorld<T extends { chapters: { content: string }[] }>(world: T): T {
-  return { ...world, chapters: world.chapters.map((chapter) => ({ ...chapter, content: sanitizeRichContent(chapter.content) })) } as T
-}
 
 
 export async function getWorldsByActiveCampaign() {
@@ -49,14 +25,14 @@ export async function getWorldsByActiveCampaign() {
 export async function getWorldsForMasterPanel() {
   const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const worlds = await prisma.world.findMany({ where: { campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } }, orderBy: { name: 'asc' } })
-  return worlds.map((world) => safeWorld(world))
+  return worlds.map((world) => sanitizeChapterRecord(world))
 }
 
 export async function getWorldForEditor(worldId: string) {
   const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const world = await prisma.world.findFirst({ where: { id: worldId, campaignId: membership.campaignId }, include: { chapters: { orderBy: { order: 'asc' } } } })
   if (!world) return null
-  return safeWorld(world)
+  return sanitizeChapterRecord(world)
 }
 
 export async function unlockWorld(worldId: string) {
@@ -75,7 +51,7 @@ export async function createWorld(data: {
   const description = validatedText(data.description, 'Descrição', { max: 10_000, trim: false })
   const coverColor = validatedText(data.coverColor, 'Cor da capa', { min: 1, max: 40 })
   const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') : undefined
-  const chapters = validateChapters(data.chapters)
+  const chapters = validateChapterList(data.chapters)
   const slug = createSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')
   const duplicate = await prisma.world.findFirst({ where: { campaignId: membership.campaignId, slug }, select: { id: true } })
@@ -104,7 +80,7 @@ export async function updateWorld(worldId: string, data: {
   const description = validatedText(data.description, 'Descrição', { max: 10_000, trim: false })
   const coverColor = validatedText(data.coverColor, 'Cor da capa', { min: 1, max: 40 })
   const coverImage = data.coverImage ? validateImageUrl(data.coverImage, 'Imagem da capa') ?? null : null
-  const chapters = validateChapters(data.chapters)
+  const chapters = validateChapterList(data.chapters)
   const slug = createSlug(name)
   if (!slug) throw new Error('O nome precisa conter letras ou números')
   const duplicate = await prisma.world.findFirst({ where: { campaignId: membership.campaignId, slug, id: { not: worldId } }, select: { id: true } })

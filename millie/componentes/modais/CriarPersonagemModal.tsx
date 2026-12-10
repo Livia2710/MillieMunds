@@ -15,7 +15,8 @@ import { useToast } from "@/componentes/ui/ToastProvider";
 import type { CharacterCategory } from "@/lib/types/character";
 import type { BaseRank } from "@/lib/generated/prisma";
 
-import { createCharacter, getUniverses } from "@/app/actions/character";
+import { createCharacter } from "@/app/actions/character/creation";
+import { getUniverses } from "@/app/actions/character/queries";
 import { applyRaceAttributeModifiers, getRaceAttributeModifiers } from "@/lib/utils/raceTraits";
 
 import { 

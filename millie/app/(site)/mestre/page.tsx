@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useCampaign } from '@/lib/contexts/CampaignContext'
-import { getMasterPageData } from '@/app/actions/character'
+import { getMasterPageData } from '@/app/actions/character/queries'
 import MestreInvite from '@/componentes/mestre/MestreInvite'
 import MestreJogadores from '@/componentes/mestre/MestreJogadores'
 import MestreEvolucao from '@/componentes/mestre/MestreEvolucao'

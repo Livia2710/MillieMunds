@@ -9,7 +9,7 @@ import { Lock, Pencil, Trash2 } from "lucide-react";
 import type { Character } from "@/lib/types/character";
 import { useCampaign } from "@/lib/contexts/CampaignContext";
 import ConfirmModal from "@/componentes/modais/ConfirmModal";
-import { unlockCharacter, deleteCharacter } from "@/app/actions/character";
+import { unlockCharacter, deleteCharacter } from "@/app/actions/character/master";
 import EditarPersonagemModal from "../modais/EditarPersonagemModal";
 import CharacterCardModal from "./CharacterCardModal";
 

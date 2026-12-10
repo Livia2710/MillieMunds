@@ -7,7 +7,7 @@ import Link from "next/link";
 import { ArrowLeft, Pencil, Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { Character } from "@/lib/types/character";
-import { updateCharacterHistory } from "@/app/actions/character";
+import { updateCharacterHistory } from "@/app/actions/character/progression";
 import { useToast } from "@/componentes/ui/ToastProvider";
 
 type Props = {

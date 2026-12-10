@@ -8,7 +8,7 @@ import MillieSelect from "@/componentes/ui/MillieSelect";
 import MillieImageUpload from "@/componentes/ui/MillieImageUpload";
 import { PrimaryButton } from "@/componentes/PrimaryButton";
 import type { CharacterCategory } from "@/lib/types/character";
-import { updateCharacter } from "@/app/actions/character";
+import { updateCharacter } from "@/app/actions/character/master";
 import { useToast } from "@/componentes/ui/ToastProvider";
 
 type CharacterToEdit = {

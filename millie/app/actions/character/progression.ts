@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { calcCurrentRank, calcXpToNextLevel, calcFirstSkillUnlock, getRankMax } from '@/lib/utils/rank'
 import { validatedInteger, validatedText } from '@/lib/validation'
-import { createUserNotification } from '@/lib/notifications'
+import { createCampaignEvent } from '@/lib/campaign-events'
 
 export async function consumeSpecialCard(cardId: string) {
   const session = await auth()
@@ -41,6 +41,13 @@ export async function spendAttributePoint(characterId: string, attribute: 'agili
     const maximum = getRankMax(rank)
     if (current >= maximum) throw new Error(`Esse atributo já atingiu o limite do Rank ${rank} (${maximum})`)
     const updated = await tx.character.update({ where: { id: characterId }, data: { [attribute]: current + 1, unspentAttributePoints: { decrement: 1 } }, select: { agilidade: true, inteligencia: true, forca: true, vigor: true, sorte: true, unspentAttributePoints: true } })
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId,
+      actorUserId: session.user.id,
+      targetCharacterId: character.id,
+      type: 'ATTRIBUTE_POINT_SPENT',
+      summary: `${character.name} gastou um ponto de atributo.`,
+    })
     return { value: updated[attribute], remaining: updated.unspentAttributePoints }
   })
   revalidatePath('/perfil')
@@ -96,6 +103,74 @@ export async function addXp(characterId: string, amount: number) {
       where: { id: characterId },
       data: { xp: currentXp, level: currentLevel, maxXp: newMaxXp, unspentAttributePoints: { increment: attributePointsAwarded } },
     })
+    const xpSummary = `${char.name} recebeu ${amount} XP.`
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId,
+      actorUserId: session.user.id,
+      targetCharacterId: char.id,
+      type: 'XP_GRANTED',
+      summary: xpSummary,
+      notices: char.playerId ? [{
+        userId: char.playerId,
+        preference: 'progressao',
+        type: 'xp_received',
+        title: 'XP recebido',
+        message: `Você recebeu ${amount} XP.`,
+        href: '/perfil',
+        inInbox: false,
+      }] : [],
+    })
+    if (currentLevel > char.level) {
+      const previousRank = calcCurrentRank(char.level, char.birthRank, char.race.isCorrupted, char.rankLosses)
+      const newRank = calcCurrentRank(currentLevel, char.birthRank, char.race.isCorrupted, char.rankLosses)
+      const rankChanged = newRank !== previousRank
+      const levelSummary = rankChanged
+        ? `${char.name} subiu para o nível ${currentLevel} e alcançou o Rank ${newRank}.`
+        : `${char.name} subiu para o nível ${currentLevel}.`
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId,
+        actorUserId: session.user.id,
+        targetCharacterId: char.id,
+        type: rankChanged ? 'RANK_UP' : 'LEVEL_UP',
+        summary: levelSummary,
+        notices: char.playerId ? [{
+          userId: char.playerId,
+          preference: 'progressao',
+          type: rankChanged ? 'rank_up' : 'level_up',
+          title: rankChanged ? 'Rank aumentado' : 'Nível aumentado',
+          message: levelSummary.replace(`${char.name} `, 'Você '),
+          href: '/perfil',
+        }] : [],
+      })
+    }
+    for (const skillName of new Set([
+      ...char.race.skills
+        .filter((skill) => {
+          const requiredLevel = Math.max(skill.levelRequired, calcFirstSkillUnlock(char.birthRank))
+          return char.level < requiredLevel && currentLevel >= requiredLevel
+        })
+        .map((skill) => skill.name),
+      ...char.skills
+        .filter((skill) => skill.isUnlocked && char.level < skill.requiredCharacterLevel && currentLevel >= skill.requiredCharacterLevel)
+        .map((skill) => skill.name),
+    ])) {
+      const skillSummary = `${skillName} foi desbloqueada para ${char.name}.`
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId,
+        actorUserId: session.user.id,
+        targetCharacterId: char.id,
+        type: 'SKILL_UNLOCKED',
+        summary: skillSummary,
+        notices: char.playerId ? [{
+          userId: char.playerId,
+          preference: 'habilidadesDesbloqueadas',
+          type: 'skill_unlocked',
+          title: 'Habilidade desbloqueada',
+          message: skillSummary.replace(` para ${char.name}`, ''),
+          href: '/habilidades',
+        }] : [],
+      })
+    }
     return {
       newLevel: currentLevel,
       newXp: currentXp,
@@ -104,32 +179,8 @@ export async function addXp(characterId: string, amount: number) {
       levelsGained: currentLevel - char.level,
       attributePointsAwarded,
       unspentAttributePoints: char.unspentAttributePoints + attributePointsAwarded,
-      playerId: char.playerId,
-      characterName: char.name,
-      newlyUnlockedSkills: [
-        ...char.race.skills
-          .filter((skill) => {
-            const requiredLevel = Math.max(skill.levelRequired, calcFirstSkillUnlock(char.birthRank))
-            return char.level < requiredLevel && currentLevel >= requiredLevel
-          })
-          .map((skill) => skill.name),
-        ...char.skills
-          .filter((skill) => skill.isUnlocked && char.level < skill.requiredCharacterLevel && currentLevel >= skill.requiredCharacterLevel)
-          .map((skill) => skill.name),
-      ],
     }
   })
-
-  if (result.playerId && result.newlyUnlockedSkills.length > 0) {
-    await Promise.all(result.newlyUnlockedSkills.map((skillName) => createUserNotification({
-      userId: result.playerId!,
-      preference: 'habilidadesDesbloqueadas',
-      type: 'skill_unlocked',
-      title: 'Habilidade desbloqueada',
-      message: `${skillName} foi desbloqueada para ${result.characterName} ao subir de nível.`,
-      href: '/habilidades',
-    })))
-  }
 
   revalidatePath('/personagens')
   revalidatePath('/perfil')
@@ -184,11 +235,29 @@ export async function applyRaceEvolution(
 
   // PERMANENCIA: apenas registra o caminho, sem trocar de raça
   if (path === 'PERMANENCIA') {
-    const updated = await prisma.character.updateMany({
-      where: { id: characterId, campaignId: membership.campaignId, racePath: null },
-      data: { racePath: 'PERMANENCIA' },
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.character.updateMany({
+        where: { id: characterId, campaignId: membership.campaignId, racePath: null },
+        data: { racePath: 'PERMANENCIA' },
+      })
+      if (updated.count === 0) throw new Error('Este personagem já escolheu um caminho')
+      const summary = `${char.name} escolheu permanecer na raça ${char.race.name}.`
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId,
+        actorUserId: session.user.id,
+        targetCharacterId: char.id,
+        type: 'RACE_EVOLUTION',
+        summary,
+        notices: char.playerId ? [{
+          userId: char.playerId,
+          preference: 'progressao',
+          type: 'race_evolution',
+          title: 'Escolha de evolução registrada',
+          message: summary.replace(`${char.name} `, 'Você '),
+          href: '/perfil',
+        }] : [],
+      })
     })
-    if (updated.count === 0) throw new Error('Este personagem já escolheu um caminho')
 
     revalidatePath('/mestre')
     revalidatePath('/personagens')
@@ -219,16 +288,34 @@ export async function applyRaceEvolution(
   // recalcula maxXp com o birthRank da nova raça
   const newMaxXp = calcXpToNextLevel(targetRace.baseRank)
 
-  const updated = await prisma.character.updateMany({
-    where: { id: characterId, campaignId: membership.campaignId, racePath: null },
-    data: {
-      racePath:      path,
-      evolvedRaceId: targetRace.id,
-      raceId:        targetRace.id,  // raça ativa agora é a nova
-      maxXp:         newMaxXp,
-    },
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.character.updateMany({
+      where: { id: characterId, campaignId: membership.campaignId, racePath: null },
+      data: {
+        racePath:      path,
+        evolvedRaceId: targetRace.id,
+        raceId:        targetRace.id,  // raça ativa agora é a nova
+        maxXp:         newMaxXp,
+      },
+    })
+    if (updated.count === 0) throw new Error('Este personagem já escolheu um caminho')
+    const summary = `${char.name} evoluiu para a raça ${targetRace.name}.`
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId,
+      actorUserId: session.user.id,
+      targetCharacterId: char.id,
+      type: 'RACE_EVOLUTION',
+      summary,
+      notices: char.playerId ? [{
+        userId: char.playerId,
+        preference: 'progressao',
+        type: 'race_evolution',
+        title: 'Raça evoluída',
+        message: summary.replace(`${char.name} `, 'Você '),
+        href: '/perfil',
+      }] : [],
+    })
   })
-  if (updated.count === 0) throw new Error('Este personagem já escolheu um caminho')
 
   revalidatePath('/mestre')
   revalidatePath('/personagens')

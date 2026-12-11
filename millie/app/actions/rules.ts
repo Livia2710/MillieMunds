@@ -8,6 +8,7 @@ import { calcAutoConditions, calcRankPenalty, getTestConditionModifiers } from '
 import { getShieldBlockBonus } from '@/lib/utils/equipment'
 import type { EquipmentEffectRecord, EquipmentType } from '@/lib/types/inventory'
 import { revalidatePath } from 'next/cache'
+import { createCampaignEvent } from '@/lib/campaign-events'
 
 type Attribute = 'agilidade' | 'inteligencia' | 'forca' | 'vigor' | 'sorte' | 'vontade'
 type CardRank = 'as' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'rainha' | 'rei'
@@ -339,7 +340,7 @@ export async function performRankRegressionCheck(characterId: string) {
     await tx.$queryRawUnsafe('SELECT "id" FROM "Character" WHERE "id" = $1 FOR UPDATE', character.id)
     const current = await tx.character.findFirst({
       where: { id: character.id, campaignId: membership.campaignId },
-      select: { id: true, name: true, level: true, birthRank: true, rankLosses: true, vigor: true, agilidade: true, inteligencia: true, forca: true, sorte: true, race: { select: { isCorrupted: true } } },
+      select: { id: true, name: true, playerId: true, level: true, birthRank: true, rankLosses: true, vigor: true, agilidade: true, inteligencia: true, forca: true, sorte: true, race: { select: { isCorrupted: true } } },
     })
     if (!current) throw new Error('Personagem não encontrado')
     const rankBefore = calcCurrentRank(current.level, current.birthRank, current.race.isCorrupted, current.rankLosses)
@@ -371,6 +372,24 @@ export async function performRankRegressionCheck(characterId: string) {
     const rankLossesAfter = current.rankLosses + (rankLost ? 1 : 0)
     if (rankLost) await tx.character.update({ where: { id: current.id }, data: { rankLosses: { increment: 1 } } })
     const rankAfter = calcCurrentRank(current.level, current.birthRank, current.race.isCorrupted, rankLossesAfter)
+    if (rankLost) {
+      const summary = `${current.name} regrediu do Rank ${rankBefore} para o Rank ${rankAfter}.`
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId,
+        actorUserId: userId,
+        targetCharacterId: current.id,
+        type: 'RANK_LOSS',
+        summary,
+        notices: current.playerId ? [{
+          userId: current.playerId,
+          preference: 'progressao',
+          type: 'rank_loss',
+          title: 'Rank reduzido',
+          message: summary.replace(`${current.name} `, 'Você '),
+          href: '/perfil',
+        }] : [],
+      })
+    }
     const cardName = (drawn.rank === 'as' ? 'Ás' : drawn.rank.charAt(0).toUpperCase() + drawn.rank.slice(1)) + ' de ' + drawn.suit.charAt(0).toUpperCase() + drawn.suit.slice(1)
     return { characterName: current.name, card: cardName, result, vigor: Math.min(current.vigor, attributeMax), rankBefore, rankAfter, rankLost, specialCardsCollected }
   })

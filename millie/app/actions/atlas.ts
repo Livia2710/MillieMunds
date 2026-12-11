@@ -8,6 +8,7 @@ import { ELEMENT_KEYS } from '@/lib/catalogs'
 import { revalidatePath } from 'next/cache'
 import { copyAtlasUniverses } from '@/lib/atlas-copy'
 import { buildAtlasImportPlan, type AtlasImportFiles } from '@/lib/atlas-csv-import'
+import { ATLAS_CSV_FILES, encodeAtlasCsv, type AtlasCsvFileKey } from '@/lib/atlas-csv-format'
 import { randomUUID } from 'node:crypto'
 
 const VISIBILITY = ['PUBLIC', 'DISCOVERED', 'MASTER_ONLY'] as const
@@ -52,6 +53,10 @@ export async function previewAtlasCsvImport(universeId: string, files: AtlasImpo
 
 function atlasImportKey(...parts: string[]) {
   return parts.map((part) => part.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')).join('\u0000')
+}
+
+function atlasCsvPipeList(values: string[]) {
+  return values.map((value) => value.replaceAll('\\', '\\\\').replaceAll('|', '\\|')).join('|')
 }
 
 export async function importAtlasCsv(universeId: string, files: AtlasImportFiles) {
@@ -114,6 +119,52 @@ export async function importAtlasCsv(universeId: string, files: AtlasImportFiles
   }, { maxWait: 10_000, timeout: 120_000 })
   if (result.ok) revalidatePath('/atlas')
   return result
+}
+
+export async function exportAtlasUniverseCsv(universeId: string) {
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const id = validatedText(universeId, 'Universo', { min: 1, max: 100 })
+  const universe = await prisma.universe.findFirst({
+    where: { id, campaignId: membership.campaignId },
+    include: {
+      worlds: {
+        orderBy: { name: 'asc' },
+        include: {
+          races: {
+            orderBy: { name: 'asc' },
+            include: {
+              skills: { orderBy: { name: 'asc' } },
+              evolutions: { orderBy: [{ path: 'asc' }, { levelRequired: 'asc' }] },
+            },
+          },
+        },
+      },
+    },
+  })
+  if (!universe) throw new Error('Universo não encontrado na campanha ativa')
+  const races: Record<string, string>[] = []
+  const skills: Record<string, string>[] = []
+  const evolutions: Record<string, string>[] = []
+  const stages: Record<string, string>[] = []
+  for (const world of universe.worlds) for (const race of world.races) {
+    races.push({ mundo: world.name, nome: race.name, elemento: race.element, rank_base: race.baseRank, corrompida: race.isCorrupted ? 'sim' : 'não', descricao: race.description ?? '', aparencia: race.appearance, biologia: race.biology, cultura: race.culture, notas_mestre: race.masterNotes, visibilidade: race.visibility, imagem: '', pode_ascender: race.canAscend ? 'sim' : 'não', pode_corromper: race.canCorrupt ? 'sim' : 'não' })
+    for (const evolution of race.evolutions) evolutions.push({ mundo: world.name, raca_origem: race.name, nome_destino: evolution.toRaceName, caminho: evolution.path, nivel_necessario: String(evolution.levelRequired) })
+    for (const skill of race.skills) {
+      skills.push({ mundo: world.name, raca: race.name, nome: skill.name, descricao: skill.description, ramo: skill.branch, elemento: skill.element, nivel_requerido: String(skill.levelRequired), nivel_maximo: String(skill.maxLevel), inata: skill.isInnate ? 'sim' : 'não', recurso_custo: skill.costResource, quantidade_custo: String(skill.costAmount), alcance: skill.range, duracao: skill.duration, gatilho: skill.trigger, aprimora: skill.enhances, execucao: skill.execution, atributo_teste: skill.testAttribute, resultados: skill.results, potencia: skill.potency, nome_linha: skill.lineName, forma: String(skill.formNumber), rank_minimo: skill.requiredRank, evolui_para: skill.evolvesTo, requisitos: skill.requirements, interacoes: skill.interactions, visibilidade: skill.visibility, efeitos_por_nivel: atlasCsvPipeList(skill.levelEffects) })
+      let parsedStages: unknown
+      try { parsedStages = JSON.parse(skill.evolutionStages) }
+      catch { throw new Error(`Não foi possível exportar etapas inválidas da habilidade ${skill.name}`) }
+      if (!Array.isArray(parsedStages)) throw new Error(`Etapas inválidas na habilidade ${skill.name}`)
+      for (const [index, rawStage] of parsedStages.entries()) {
+        if (!rawStage || typeof rawStage !== 'object') throw new Error(`Etapa inválida na habilidade ${skill.name}`)
+        const stage = rawStage as Record<string, unknown>
+        const results = Array.isArray(stage.results) ? stage.results as Array<Record<string, unknown>> : []
+        stages.push({ mundo: world.name, raca: race.name, habilidade: skill.name, numero: String(stage.number ?? index + 1), nome: String(stage.name ?? ''), rank_necessario: String(stage.requiredRank ?? 'D'), nivel_personagem: String(stage.requiredCharacterLevel ?? 1), requisitos: String(stage.requirements ?? ''), recurso_custo: String(stage.costResource ?? 'none'), quantidade_custo: String(stage.costAmount ?? 0), alcance: String(stage.range ?? 'Pessoal'), alcance_personalizado: String(stage.customRange ?? ''), duracao: String(stage.duration ?? ''), potencia: String(stage.potency ?? ''), atributo_teste: String(stage.testAttribute ?? ''), execucao: String(stage.execution ?? ''), gatilho: String(stage.trigger ?? ''), aprimora: String(stage.enhances ?? ''), cartas: atlasCsvPipeList(results.map((result) => String(result.card ?? ''))), desfechos: atlasCsvPipeList(results.map((result) => String(result.outcome ?? ''))), interpretacoes: atlasCsvPipeList(results.map((result) => String(result.interpretation ?? ''))) })
+      }
+    }
+  }
+  const records: Record<AtlasCsvFileKey, Record<string, string>[]> = { races, skills, evolutions, stages }
+  return (Object.keys(ATLAS_CSV_FILES) as AtlasCsvFileKey[]).map((key) => ({ filename: ATLAS_CSV_FILES[key].filename, content: encodeAtlasCsv([[...ATLAS_CSV_FILES[key].headers], ...records[key].map((record) => ATLAS_CSV_FILES[key].headers.map((header) => record[header] ?? ''))]) }))
 }
 
 export async function getAtlasData() {

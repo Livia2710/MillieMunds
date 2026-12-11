@@ -41,10 +41,25 @@ function boolean(raw: string, fallback: boolean) {
 }
 function choice<T extends string>(raw: string, fallback: T, allowed: readonly string[]) {
   const result = raw || fallback
-  if (!allowed.includes(result)) throw new Error(`valor inválido: ${result}`)
-  return result as T
+  const canonical = allowed.find((option) => key(option) === key(result))
+  if (!canonical) throw new Error(`valor inválido: ${result}`)
+  return canonical as T
 }
-function pipeList(raw: string) { return raw ? raw.split('|').map((item) => item.trim()) : [] }
+function pipeList(raw: string) {
+  if (!raw) return []
+  const values: string[] = []
+  let current = ''
+  let escaped = false
+  for (const character of raw) {
+    if (escaped) { current += character === '|' || character === '\\' ? character : `\\${character}`; escaped = false }
+    else if (character === '\\') escaped = true
+    else if (character === '|') { values.push(current.trim()); current = '' }
+    else current += character
+  }
+  if (escaped) current += '\\'
+  values.push(current.trim())
+  return values
+}
 function withRows<T>(file: string, source: string | undefined, required: string[], errors: Issue[], warnings: Issue[], parse: (row: Record<string, string>, line: number) => T | null): T[] {
   if (!source?.trim()) return []
   if (source.length > MAX_FILE_CHARS) { errors.push({ file, line: 1, message: 'arquivo excede o limite de 1 MB' }); return [] }
@@ -103,13 +118,15 @@ export async function buildAtlasImportPlan(tx: AtlasTx, universeId: string, file
     const resource = choice(text(row, 'recurso_custo'), 'none', RESOURCES)
     const cost = integer(text(row, 'quantidade_custo'), 0, 0, 1_000_000)
     if (resource !== 'none' && cost < 1) throw new Error('recurso_custo diferente de none exige quantidade_custo maior que zero')
+    const isInnate = boolean(text(row, 'inata'), true)
+    if (!isInnate) throw new Error('habilidades.csv aceita somente habilidades inatas')
     return {
       line, world, race, name,
       data: {
         name, description,
         branch: choice<string>(text(row, 'ramo'), 'passiva', BRANCHES),
         levelRequired: integer(text(row, 'nivel_requerido'), 1, 1, 10_000), maxLevel,
-        isInnate: boolean(text(row, 'inata'), true), element: text(row, 'elemento', 'terra'),
+        isInnate: true, element: text(row, 'elemento', 'terra'),
         costResource: resource, costAmount: cost,
         range: text(row, 'alcance', 'Pessoal'), duration: text(row, 'duracao'), trigger: text(row, 'gatilho'),
         enhances: text(row, 'aprimora'), execution: text(row, 'execucao'), testAttribute: text(row, 'atributo_teste'),
@@ -123,7 +140,7 @@ export async function buildAtlasImportPlan(tx: AtlasTx, universeId: string, file
 
   const evolutions = withRows<EvolutionRow>('evolucoes.csv', files.evolutions, ['mundo', 'raca_origem', 'nome_destino', 'caminho'], errors, warnings, (row, line) => {
     const world = text(row, 'mundo'), race = text(row, 'raca_origem'), to = text(row, 'nome_destino')
-    if (!world || !race || !to) throw new Error('mundo, raca_origem e nome_destino são obrigatórios')
+    if (!world || !race || !to || !text(row, 'caminho')) throw new Error('mundo, raca_origem, nome_destino e caminho são obrigatórios')
     return { line, world, race, to, path: choice(text(row, 'caminho'), 'ASCENSAO', RACE_PATHS), level: integer(text(row, 'nivel_necessario'), 100, 1, 10_000) }
   })
   const stages = withRows<StageRow>('etapas.csv', files.stages, ['mundo', 'raca', 'habilidade', 'numero', 'nome'], errors, warnings, (row, line) => {
@@ -211,6 +228,7 @@ export async function buildAtlasImportPlan(tx: AtlasTx, universeId: string, file
   for (const group of new Set(stages.map((stage) => `${key(stage.world)}\u0000${key(stage.race)}\u0000${key(stage.skill)}`))) {
     const groupRows = stages.filter((stage) => `${key(stage.world)}\u0000${key(stage.race)}\u0000${key(stage.skill)}` === group)
     const skill = uniqueSkills.find((row) => `${key(row.world)}\u0000${key(row.race)}\u0000${key(row.name)}` === group)
+    if (skill?.existsId) continue
     const maxLevel = skill?.data.maxLevel ?? 0
     const numbers = groupRows.map((stage) => stage.number)
     if (new Set(numbers).size !== numbers.length) errors.push({ file: 'etapas.csv', line: groupRows[0].line, message: 'números de etapa repetidos para a mesma habilidade' })

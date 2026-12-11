@@ -25,6 +25,7 @@ import {
   getAtlasTemplateChoices,
   previewAtlasCsvImport,
   importAtlasCsv,
+  exportAtlasUniverseCsv,
   revealAtlasEntry,
   updateAtlasRace,
   updateAtlasUniverse,
@@ -364,12 +365,27 @@ export default function AtlasClient({ data }: { data: Data }) {
 
   function downloadCsvTemplate(key: AtlasCsvFileKey) {
     const blob = new Blob([atlasCsvTemplate(key)], { type: "text/csv;charset=utf-8" });
+    downloadBlob(ATLAS_CSV_FILES[key].filename, blob);
+  }
+
+  function downloadBlob(filename: string, blob: Blob) {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = ATLAS_CSV_FILES[key].filename;
+    anchor.download = filename;
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function exportUniverseCsv() {
+    if (!universe) return;
+    setCsvBusy(true);
+    try {
+      const files = await exportAtlasUniverseCsv(universe.id);
+      for (const file of files) downloadBlob(file.filename, new Blob([file.content], { type: "text/csv;charset=utf-8" }));
+      toast.success("Os quatro CSVs do universo foram exportados.");
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível exportar o universo."); }
+    finally { setCsvBusy(false); }
   }
 
   async function setCsvFile(key: AtlasCsvFileKey, file?: File) {
@@ -501,6 +517,9 @@ export default function AtlasClient({ data }: { data: Data }) {
                       const typedName = window.prompt(`Para excluir, digite o nome exato: ${universe.name}`);
                       if (typedName !== null) removeEntry(() => deleteAtlasUniverse(universe.id, typedName), "Universo excluído.", "cosmos");
                     }}>Excluir universo</button>
+                  )}
+                  {data.isMaster && level === "universe" && universe && (
+                    <><button className={button} onClick={() => { setCsvPreview(null); setCsvToolsOpen(true); }}>Importar CSV</button><button className={button} disabled={csvBusy} onClick={() => void exportUniverseCsv()}>{csvBusy ? "Exportando…" : "Exportar CSV"}</button></>
                   )}
                   {data.isMaster && level === "universe" && (
                     <button
@@ -956,7 +975,7 @@ export default function AtlasClient({ data }: { data: Data }) {
       )}
       <MillieModal isOpen={csvToolsOpen} onClose={() => setCsvToolsOpen(false)} title="Modelos CSV do Atlas">
         <div className="max-h-[70vh] space-y-4 overflow-y-auto text-sm text-bege-claro/75">
-          <p>Importação no universo selecionado. Arquivos em UTF-8 ou salvos pelo Excel em português; aceitamos vírgula ou ponto e vírgula. Listas curtas usam |. Evoluções e etapas são opcionais.</p>
+          <p>Importação no universo selecionado. Arquivos em UTF-8 ou salvos pelo Excel em português; aceitamos vírgula ou ponto e vírgula. Listas curtas usam | (use \| para um | dentro do valor). Evoluções e etapas são opcionais; imagens são adicionadas individualmente depois.</p>
           {(Object.keys(ATLAS_CSV_FILES) as AtlasCsvFileKey[]).map((key) => (
             <div key={key} className="flex flex-wrap items-center gap-2 border-b border-bege-medio/10 pb-3">
               <button className={button} onClick={() => downloadCsvTemplate(key)}>Baixar {ATLAS_CSV_FILES[key].filename}</button>

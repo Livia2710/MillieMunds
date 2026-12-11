@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { activeMembership, firstEntryScene, type Tx } from "./shared";
+import { activeMembership, firstEntryScene } from "./shared";
 import type { MapFloor, MapRoom } from "@/lib/types/exploration";
 import { normalizeAccess, validateRoomsGeometry } from "@/lib/utils/exploration";
 
@@ -261,6 +261,13 @@ export async function saveExplorationMap(
       ),
     ),
   ];
+  const rewardItems = [
+    ...new Set(
+      rooms.flatMap((room) => room.objects
+        .filter((object) => object.type === "item")
+        .map((object) => object.inventoryItemId!)),
+    ),
+  ];
   const missionFavorCharacters = [
     ...new Set(
       rooms.flatMap((room) =>
@@ -282,11 +289,12 @@ export async function saveExplorationMap(
         .filter((value): value is string => !!value),
     ),
   ];
+  const allCatalogItemIds = [...new Set([...missionItems, ...rewardItems])];
   if (
-    missionItems.length &&
-    (await prisma.inventoryItem.count({
-      where: { id: { in: missionItems }, campaignId: m.campaignId },
-    })) !== missionItems.length
+    allCatalogItemIds.length &&
+    (await prisma.catalogItem.count({
+      where: { id: { in: allCatalogItemIds }, campaignId: m.campaignId },
+    })) !== allCatalogItemIds.length
   )
     throw new Error(
       "Uma missão referencia um item que não pertence à campanha",

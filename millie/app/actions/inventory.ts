@@ -625,26 +625,33 @@ export async function useHealingPotion(itemId: string) {
 
   const result = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT "id" FROM "InventoryItem" WHERE "id" = ${itemId} AND "campaignId" = ${membership.campaignId} FOR UPDATE`
-    const rows = await tx.$queryRaw<Array<{id:string;name:string;ownerId:string|null;rarity:string;quantity:number;consumableType:string|null}>>`SELECT "id", "name", "ownerId", "rarity", "quantity", "consumableType" FROM "InventoryItem" WHERE "id" = ${itemId} AND "campaignId" = ${membership.campaignId} AND "category" = 'consumivel'`
-    const item = rows[0]
+    const item = await tx.inventoryItem.findFirst({
+      where: { id: itemId, campaignId: membership.campaignId },
+      include: { catalogItem: true },
+    })
+    const itemCategory = item?.catalogItem?.category ?? item?.category
+    const itemName = item?.catalogItem?.name ?? item?.name
+    const itemRarity = item?.catalogItem?.rarity ?? item?.rarity
+    const consumableType = item?.catalogItem?.consumableType ?? item?.consumableType
     if (!item || !item.ownerId) throw new Error('A poção precisa estar no inventário de um personagem')
-    if (!['cura_pv', 'cura_pm'].includes(item.consumableType ?? '')) throw new Error('Este item não está configurado como poção de cura')
+    if (itemCategory !== 'consumivel' || !['cura_pv', 'cura_pm'].includes(consumableType ?? '')) throw new Error('Este item não está configurado como poção de cura')
 
     const character = await tx.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true, pv: true, pvMax: true, pm: true, pmMax: true } })
     if (!character) throw new Error('Personagem dono da poção não encontrado')
     if (membership.role === 'PLAYER' && character.playerId !== session.user.id) throw new Error('Você não pode usar a poção de outro personagem')
 
     const percentage: Record<string, number> = { comum: 0.15, incomum: 0.25, raro: 0.4, epico: 0.4, lendario: 0.6, mitico: 0.6 }
-    const amount = percentage[item.rarity]
+    if (!itemRarity) throw new Error('Raridade de poção inválida')
+    const amount = percentage[itemRarity]
     if (!amount) throw new Error('Raridade de poção inválida')
-    const healsPv = item.consumableType === 'cura_pv'
+    const healsPv = consumableType === 'cura_pv'
     const current = healsPv ? character.pv : character.pm
     const maximum = healsPv ? character.pvMax : character.pmMax
     if (current >= maximum) throw new Error(healsPv ? 'Os PV já estão cheios' : 'Os PM já estão cheios')
     const recovered = Math.min(maximum - current, Math.max(1, Math.ceil(maximum * amount)))
-    const conditions = item.rarity === 'epico'
+    const conditions = itemRarity === 'epico'
       ? await tx.characterCondition.findMany({ where: { characterId: character.id, removedAt: null }, orderBy: { appliedAt: 'asc' }, take: 1, select: { id: true, type: true } })
-      : item.rarity === 'mitico'
+      : itemRarity === 'mitico'
         ? await tx.characterCondition.findMany({ where: { characterId: character.id, removedAt: null }, select: { id: true, type: true } })
         : []
 
@@ -655,7 +662,7 @@ export async function useHealingPotion(itemId: string) {
 
     await createCampaignEvent(tx, {
       campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: character.id,
-      type: 'POTION_USED', summary: `${character.name} usou ${item.name} e recuperou ${recovered} ${healsPv ? 'PV' : 'PM'}.`,
+      type: 'POTION_USED', summary: `${character.name} usou ${itemName} e recuperou ${recovered} ${healsPv ? 'PV' : 'PM'}.`,
     })
     for (const condition of conditions) {
       const label = condition.type.startsWith('custom:')
@@ -666,7 +673,7 @@ export async function useHealingPotion(itemId: string) {
         type: 'CONDITION_REMOVED', summary: `${label} foi removida de ${character.name} pelo uso de uma poção.`,
       })
     }
-    return { characterName: character.name, resource: healsPv ? 'PV' : 'PM', recovered, current: current + recovered, maximum, conditionsRemoved: conditions.length, potionName: item.name }
+    return { characterName: character.name, resource: healsPv ? 'PV' : 'PM', recovered, current: current + recovered, maximum, conditionsRemoved: conditions.length, potionName: itemName }
   })
   revalidatePath('/inventario')
   revalidatePath('/perfil')

@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { activeMembership, firstEntryScene, type Tx } from "./shared";
-import type { MapFloor, MapRoom, PublicObject } from "@/lib/types/exploration";
+import type { MapFloor, MapRoom } from "@/lib/types/exploration";
 import { calcInventoryCapacity } from "@/lib/utils/inventory";
 import { Prisma } from "@/lib/generated/prisma";
-import { doorsFor, isOnce, normalizeAccess } from "@/lib/utils/exploration";
+import { isOnce, normalizeAccess } from "@/lib/utils/exploration";
 import { createCampaignEvent } from "@/lib/campaign-events";
 
 async function assertAccess(
@@ -31,7 +31,7 @@ async function assertAccess(
     a.itemId &&
     !(await tx.inventoryItem.count({
       where: {
-        id: a.itemId,
+        catalogItemId: a.itemId,
         campaignId,
         ownerId: { in: party.map((c) => c.id) },
       },
@@ -281,6 +281,7 @@ export async function discoverExplorationObject(
 
     let nextMapId: string | null = null;
     let itemName: string | undefined;
+    let foundItemInstanceId: string | null = null;
     if (object.type === "item") {
       if (!object.inventoryItemId)
         throw new Error("Item sem vínculo com o inventário");
@@ -295,24 +296,23 @@ export async function discoverExplorationObject(
         include: { race: true },
       });
       if (!character) throw new Error("Personagem inválido para esta campanha");
-      const item = await tx.inventoryItem.findFirst({
+      const item = await tx.catalogItem.findFirst({
         where: {
           id: object.inventoryItemId,
           campaignId: m.campaignId,
-          ownerId: null,
           isLocked: false,
           isDraft: false,
         },
       });
       if (!item)
         throw new Error(
-          "Este item não está mais disponível no inventário do Mestre",
+          "Este item não está mais disponível no catálogo da campanha",
         );
       itemName = item.name;
 
       const owned = await tx.inventoryItem.findMany({
         where: { campaignId: m.campaignId, ownerId: character.id },
-        select: { id: true, name: true },
+        select: { id: true, catalogItem: { select: { name: true } } },
       });
       const capacity = calcInventoryCapacity(character);
       if (owned.length >= capacity) {
@@ -324,7 +324,7 @@ export async function discoverExplorationObject(
             needsReplacement: true as const,
             capacity,
             used: owned.length,
-            replaceItems: owned,
+            replaceItems: owned.map((entry) => ({ id: entry.id, name: entry.catalogItem?.name ?? "Item" })),
           };
         if (!owned.some((i) => i.id === replaceItemId))
           throw new Error(
@@ -338,13 +338,44 @@ export async function discoverExplorationObject(
         throw new Error(
           "O personagem ainda tem espaço; tente encontrar o item novamente",
         );
-      await tx.inventoryItem.update({
-        where: { id: item.id },
-        data: { ownerId: character.id, isLocked: false },
+      const instance = await tx.inventoryItem.create({
+        data: {
+          catalogItemId: item.id,
+          name: item.name,
+          slug: `${item.slug}-${randomUUID().slice(0, 8)}`,
+          category: item.category,
+          rarity: item.rarity,
+          quantity: 1,
+          image: item.image,
+          worldSlug: item.worldSlug,
+          isLocked: false,
+          isDraft: item.isDraft,
+          campaignId: m.campaignId,
+          ownerId: character.id,
+          forgedBy: item.forgedBy,
+          effect: item.effect,
+          equipmentType: item.equipmentType,
+          equipmentSubtype: item.equipmentSubtype,
+          equipmentEffects: item.equipmentEffects ?? undefined,
+          equipmentDurability: item.equipmentMaxDurability,
+          equipmentMaxDurability: item.equipmentMaxDurability,
+          origin: item.origin,
+          consumableType: item.consumableType,
+          author: item.author,
+          coverType: item.coverType,
+          coverColor: item.coverColor,
+          coverImage: item.coverImage,
+          pageColor: item.pageColor,
+          pageTexture: item.pageTexture,
+          pageHeader: item.pageHeader,
+          pageFooter: item.pageFooter,
+        },
+        select: { id: true },
       });
+      foundItemInstanceId = instance.id;
       await createCampaignEvent(tx, {
         campaignId: m.campaignId, actorUserId: m.userId, targetCharacterId: character.id,
-        type: 'MAP_ITEM_COLLECTED', summary: `${character.name} encontrou ${item.name} durante a exploração.`,
+        type: 'MAP_ITEM_COLLECTED', summary: `${character.name} encontrou ${itemName} durante a exploração.`,
       });
     }
 
@@ -396,7 +427,7 @@ export async function discoverExplorationObject(
 
     if (once) {
       const n =
-        await tx.$executeRaw`INSERT INTO "ExplorationDiscovery" ("campaignId","mapId","objectId","type","title","inventoryItemId","itemName","foundByUserId","characterId") VALUES (${m.campaignId},${mapId},${objectId},${object.type},${object.title},${object.inventoryItemId ?? null},${itemName ?? null},${m.userId},${characterId ?? null}) ON CONFLICT DO NOTHING`;
+        await tx.$executeRaw`INSERT INTO "ExplorationDiscovery" ("campaignId","mapId","objectId","type","title","inventoryItemId","itemName","foundByUserId","characterId") VALUES (${m.campaignId},${mapId},${objectId},${object.type},${object.title},${foundItemInstanceId},${itemName ?? null},${m.userId},${characterId ?? null}) ON CONFLICT DO NOTHING`;
       if (!n) throw new Error("Outro jogador já encontrou isso"); // desfaz a transação inteira
     }
     return { ...base, targetMapId: nextMapId, itemName };

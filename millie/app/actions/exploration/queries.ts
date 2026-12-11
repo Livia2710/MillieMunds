@@ -99,17 +99,16 @@ export async function getExplorationAssets() {
         isEditing: boolean;
       }>
     >`SELECT "id","name","rooms","floors","isPublished","isEditing" FROM "ExplorationMap" WHERE "campaignId"=${m.campaignId} ORDER BY "createdAt" DESC`,
-    prisma.inventoryItem.findMany({
+    prisma.catalogItem.findMany({
       where: {
         campaignId: m.campaignId,
-        ownerId: null,
         isLocked: false,
         isDraft: false,
       },
       select: { id: true, name: true, category: true, image: true },
       orderBy: { name: "asc" },
     }),
-    prisma.inventoryItem.findMany({
+    prisma.catalogItem.findMany({
       where: { campaignId: m.campaignId, isDraft: false },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
@@ -242,12 +241,12 @@ export async function getPlayerExplorationSnapshot(
   );
   const free = new Set(
     (
-      await prisma.inventoryItem.findMany({
+      await prisma.catalogItem.findMany({
         where: {
           id: { in: itemIds },
           campaignId: m.campaignId,
-          ownerId: null,
           isLocked: false,
+          isDraft: false,
         },
         select: { id: true },
       })
@@ -330,7 +329,7 @@ export async function getPlayerExplorationSnapshot(
           campaignId: m.campaignId,
           ownerId: { in: mine.map((c) => c.id) },
         },
-        select: { id: true, name: true, ownerId: true },
+        select: { id: true, ownerId: true, catalogItem: { select: { name: true } } },
       })
     : [];
   const characters = mine.map((c) => {
@@ -342,7 +341,7 @@ export async function getPlayerExplorationSnapshot(
       portraitImage: c.portraitImage,
       capacity: calcInventoryCapacity(c),
       used: owned.length,
-      items: owned.map((i) => ({ id: i.id, name: i.name })),
+      items: owned.map((i) => ({ id: i.id, name: i.catalogItem?.name ?? "Item" })),
     };
   });
 

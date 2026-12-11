@@ -109,9 +109,9 @@ export async function buildAtlasImportPlan(tx: AtlasTx, universeId: string, file
   })
   if (races.length > 300) errors.push({ file: 'racas.csv', line: 1, message: 'limite de 300 raças por envio excedido' })
 
-  const skills = withRows<SkillRow>('habilidades.csv', files.skills, ['mundo', 'raca', 'nome', 'descricao', 'ramo'], errors, warnings, (row, line) => {
+  const skills = withRows<SkillRow>('habilidades.csv', files.skills, ['mundo', 'raca', 'nome', 'ramo'], errors, warnings, (row, line) => {
     const world = text(row, 'mundo'), race = text(row, 'raca'), name = text(row, 'nome'), description = text(row, 'descricao')
-    if (!world || !race || !name || !description || !text(row, 'ramo')) throw new Error('mundo, raça, nome, descrição e ramo são obrigatórios')
+    if (!world || !race || !name || !text(row, 'ramo')) throw new Error('mundo, raça, nome e ramo são obrigatórios')
     const maxLevel = integer(text(row, 'nivel_maximo'), 3, 1, 5)
     const effects = pipeList(text(row, 'efeitos_por_nivel'))
     if (effects.length > maxLevel || effects.some((effect) => effect.length > 2_000)) throw new Error('efeitos_por_nivel deve ter até um efeito por nível, separados por |')

@@ -975,7 +975,7 @@ export default function AtlasClient({ data }: { data: Data }) {
       )}
       <MillieModal isOpen={csvToolsOpen} onClose={() => setCsvToolsOpen(false)} title="Modelos CSV do Atlas">
         <div className="max-h-[70vh] space-y-4 overflow-y-auto text-sm text-bege-claro/75">
-          <p>Importação no universo selecionado. Arquivos em UTF-8 ou salvos pelo Excel em português; aceitamos vírgula ou ponto e vírgula. Listas curtas usam | (use \| para um | dentro do valor). Evoluções e etapas são opcionais; imagens são adicionadas individualmente depois.</p>
+          <p>Use os cabeçalhos essenciais dos modelos. Os outros campos são opcionais e recebem padrões; você pode completar os detalhes da raça depois no Atlas. Arquivos em UTF-8 ou salvos pelo Excel em português; aceitamos vírgula ou ponto e vírgula. Listas curtas usam | (use \| para um | dentro do valor). Evoluções e etapas são opcionais; imagens são adicionadas individualmente depois.</p>
           {(Object.keys(ATLAS_CSV_FILES) as AtlasCsvFileKey[]).map((key) => (
             <div key={key} className="flex flex-wrap items-center gap-2 border-b border-bege-medio/10 pb-3">
               <button className={button} onClick={() => downloadCsvTemplate(key)}>Baixar {ATLAS_CSV_FILES[key].filename}</button>

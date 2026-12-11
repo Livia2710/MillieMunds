@@ -24,6 +24,7 @@ import {
   deleteAtlasWorld,
   getAtlasTemplateChoices,
   previewAtlasCsvImport,
+  importAtlasCsv,
   revealAtlasEntry,
   updateAtlasRace,
   updateAtlasUniverse,
@@ -388,6 +389,20 @@ export default function AtlasClient({ data }: { data: Data }) {
       const preview = await previewAtlasCsvImport(universe.id, { races: csvFiles.races ?? "", skills: csvFiles.skills ?? "", evolutions: csvFiles.evolutions, stages: csvFiles.stages });
       setCsvPreview(preview);
     } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível validar os CSVs."); }
+    finally { setCsvBusy(false); }
+  }
+
+  async function submitCsvImport() {
+    if (!universe || !csvFiles.races || !csvFiles.skills) return;
+    setCsvBusy(true);
+    try {
+      const result = await importAtlasCsv(universe.id, { races: csvFiles.races, skills: csvFiles.skills, evolutions: csvFiles.evolutions, stages: csvFiles.stages });
+      if (!result.ok) { setCsvPreview(result); return; }
+      toast.success(`${result.counts.races} raça(s) e ${result.counts.skills} habilidade(s) importadas; ${result.worldsCreated} mundo(s) criado(s).`);
+      setCsvToolsOpen(false);
+      setCsvPreview(null);
+      router.refresh();
+    } catch (error) { toast.error(error instanceof Error ? error.message : "A importação falhou; nenhum dado foi gravado."); }
     finally { setCsvBusy(false); }
   }
 
@@ -956,7 +971,7 @@ export default function AtlasClient({ data }: { data: Data }) {
             {csvPreview.worldsToCreate.length > 0 && <p>Mundos que serão criados na importação: {csvPreview.worldsToCreate.join(", ")}</p>}
             {csvPreview.warnings.map((issue, index) => <p key={`w-${index}`} className="text-amber-300">Aviso · {issue.file}, linha {issue.line}: {issue.message}</p>)}
             {csvPreview.errors.map((issue, index) => <p key={`e-${index}`} className="text-red-300">Erro · {issue.file}, linha {issue.line}: {issue.message}</p>)}
-            {!csvPreview.errors.length && <p className="text-emerald-300">Prévia válida. Nada foi salvo.</p>}
+            {!csvPreview.errors.length && <><p className="text-emerald-300">Prévia válida. Nada foi salvo.</p><button className={`${button} w-full`} disabled={csvBusy} onClick={() => void submitCsvImport()}>{csvBusy ? "Importando…" : "Confirmar importação"}</button></>}
           </section>}
         </div>
       </MillieModal>

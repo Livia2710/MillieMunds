@@ -8,6 +8,7 @@ import { ELEMENT_KEYS } from '@/lib/catalogs'
 import { revalidatePath } from 'next/cache'
 import { copyAtlasUniverses } from '@/lib/atlas-copy'
 import { buildAtlasImportPlan, type AtlasImportFiles } from '@/lib/atlas-csv-import'
+import { randomUUID } from 'node:crypto'
 
 const VISIBILITY = ['PUBLIC', 'DISCOVERED', 'MASTER_ONLY'] as const
 const UNIVERSE_KINDS = ['origin', 'universe', 'multiversal'] as const
@@ -47,6 +48,72 @@ export async function previewAtlasCsvImport(universeId: string, files: AtlasImpo
     worldsToCreate: plan.worldsToCreate,
     counts: { races: plan.races.filter((race) => !race.existsId).length, skills: plan.skills.filter((skill) => !skill.existsId).length, evolutions: plan.evolutions.filter((evolution) => !evolution.exists).length, stages: plan.stages.filter((stage) => !plan.warnings.some((issue) => issue.file === 'etapas.csv' && issue.line === stage.line && issue.message.includes('habilidade já existe'))).length },
   }
+}
+
+function atlasImportKey(...parts: string[]) {
+  return parts.map((part) => part.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')).join('\u0000')
+}
+
+export async function importAtlasCsv(universeId: string, files: AtlasImportFiles) {
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const id = validatedText(universeId, 'Universo', { min: 1, max: 100 })
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Universe" WHERE "id" = ${id} AND "campaignId" = ${membership.campaignId} FOR UPDATE`
+    const universe = await tx.universe.findFirst({ where: { id, campaignId: membership.campaignId }, select: { id: true } })
+    if (!universe) throw new Error('Universo não encontrado na campanha ativa')
+    const plan = await buildAtlasImportPlan(tx, id, files)
+    if (plan.errors.length) return { ok: false as const, errors: plan.errors, warnings: plan.warnings, worldsToCreate: plan.worldsToCreate, counts: { races: 0, skills: 0, evolutions: 0, stages: 0 } }
+
+    const currentWorlds = await tx.universeWorld.findMany({ where: { universeId: id }, select: { id: true, name: true } })
+    const worldIds = new Map(currentWorlds.map((world) => [atlasImportKey(world.name), world.id]))
+    const newWorlds = plan.worldsToCreate.map((name) => ({ id: randomUUID(), name, description: '', imageUrl: null, visibility: 'PUBLIC', universeId: id }))
+    if (newWorlds.length) {
+      await tx.universeWorld.createMany({ data: newWorlds })
+      for (const world of newWorlds) worldIds.set(atlasImportKey(world.name), world.id)
+    }
+
+    const existingRaces = await tx.race.findMany({ where: { universeWorld: { universeId: id } }, select: { id: true, name: true, universeWorld: { select: { name: true } } } })
+    const raceIds = new Map(existingRaces.map((race) => [atlasImportKey(race.universeWorld.name, race.name), race.id]))
+    const newRaces = plan.races.filter((race) => !race.existsId).map((race) => {
+      const worldId = worldIds.get(atlasImportKey(race.world))
+      if (!worldId) throw new Error(`Mundo não encontrado para a raça ${race.name}`)
+      const raceId = randomUUID()
+      raceIds.set(atlasImportKey(race.world, race.name), raceId)
+      return { ...race.data, id: raceId, universeWorldId: worldId }
+    })
+    if (newRaces.length) await tx.race.createMany({ data: newRaces })
+    for (const race of plan.races) if (race.existsId) raceIds.set(atlasImportKey(race.world, race.name), race.existsId)
+
+    const existingSkills = await tx.raceSkill.findMany({ where: { race: { universeWorld: { universeId: id } } }, select: { id: true, name: true, race: { select: { name: true, universeWorld: { select: { name: true } } } } } })
+    const skillIds = new Map(existingSkills.map((skill) => [atlasImportKey(skill.race.universeWorld.name, skill.race.name, skill.name), skill.id]))
+    const newSkills = plan.skills.filter((skill) => !skill.existsId).map((skill) => {
+      const raceId = raceIds.get(atlasImportKey(skill.world, skill.race))
+      if (!raceId) throw new Error(`Raça não encontrada para a habilidade ${skill.name}`)
+      const skillId = randomUUID()
+      skillIds.set(atlasImportKey(skill.world, skill.race, skill.name), skillId)
+      const stageRows = plan.stages.filter((stage) => atlasImportKey(stage.world, stage.race, stage.skill) === atlasImportKey(skill.world, skill.race, skill.name))
+        .sort((a, b) => a.number - b.number)
+      return { ...skill.data, evolutionStages: JSON.stringify(stageRows.map((stage) => stage.data)), id: skillId, raceId }
+    })
+    if (newSkills.length) await tx.raceSkill.createMany({ data: newSkills })
+    for (const skill of plan.skills) if (skill.existsId) skillIds.set(atlasImportKey(skill.world, skill.race, skill.name), skill.existsId)
+
+    const evolutionRows = plan.evolutions.filter((evolution) => !evolution.exists).map((evolution) => {
+      const fromRaceId = raceIds.get(atlasImportKey(evolution.world, evolution.race))
+      if (!fromRaceId) throw new Error(`Raça de origem não encontrada para evolução de ${evolution.race}`)
+      return { id: randomUUID(), fromRaceId, toRaceName: evolution.to, path: evolution.path, levelRequired: evolution.level }
+    })
+    if (evolutionRows.length) await tx.raceEvolution.createMany({ data: evolutionRows })
+
+    return {
+      ok: true as const,
+      warnings: plan.warnings,
+      worldsCreated: newWorlds.length,
+      counts: { races: newRaces.length, skills: newSkills.length, evolutions: evolutionRows.length, stages: newSkills.reduce((count, skill) => count + JSON.parse(skill.evolutionStages).length, 0) },
+    }
+  }, { maxWait: 10_000, timeout: 120_000 })
+  if (result.ok) revalidatePath('/atlas')
+  return result
 }
 
 export async function getAtlasData() {

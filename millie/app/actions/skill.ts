@@ -107,7 +107,7 @@ export async function getSkillCreationTargets() {
     where: { campaignId: membership.campaignId },
     select: { id: true, name: true, race: { select: { id: true, name: true } } },
     orderBy: { name: 'asc' },
-  }), prisma.race.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } })])
+  }), prisma.race.findMany({ where: { universeWorld: { universe: { campaignId: membership.campaignId } } }, select: { id: true, name: true }, orderBy: { name: 'asc' } })])
   return { characters: characters.map(({ id, name }) => ({ id, name })), races }
 }
 

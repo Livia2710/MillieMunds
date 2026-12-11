@@ -1,7 +1,7 @@
 'use server'
 
 import { auth } from '@/auth'
-import { findCampaignMembership, isAdminEmail } from '@/lib/authorization'
+import { findCampaignMembership } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import type { RacePath } from '@/lib/generated/prisma'
 import { calcCurrentRank } from '@/lib/utils/rank'
@@ -11,12 +11,13 @@ export async function getUniverses() {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
   const membership = await findCampaignMembership({
-    where: { userId: session.user.id, active: true },
-    select: { campaignId: true },
+    where: { userId: session.user.id, active: true, campaign: { archived: false } },
+    select: { campaignId: true, role: true },
   })
-  const isAdmin = isAdminEmail(session.user.email)
+  if (!membership) return []
   const [universes, discoveries] = await Promise.all([
     prisma.universe.findMany({
+      where: { campaignId: membership.campaignId },
       include: {
         worlds: {
           include: {
@@ -35,13 +36,11 @@ export async function getUniverses() {
         },
       },
     }),
-    membership
-      ? prisma.atlasDiscovery.findMany({ where: { campaignId: membership.campaignId }, select: { entityType: true, entityId: true } })
-      : Promise.resolve([]),
+    prisma.atlasDiscovery.findMany({ where: { campaignId: membership.campaignId }, select: { entityType: true, entityId: true } }),
   ])
   const discovered = new Set(discoveries.map((entry) => `${entry.entityType}:${entry.entityId}`))
   const visible = (type: string, entry: { id: string; visibility: string }) =>
-    isAdmin || (entry.visibility !== 'MASTER_ONLY' && (entry.visibility === 'PUBLIC' || (entry.visibility === 'DISCOVERED' && discovered.has(`${type}:${entry.id}`))))
+    membership.role === 'MASTER' || (entry.visibility !== 'MASTER_ONLY' && (entry.visibility === 'PUBLIC' || (entry.visibility === 'DISCOVERED' && discovered.has(`${type}:${entry.id}`))))
 
   return universes
     .filter((universe) => visible('universe', universe))

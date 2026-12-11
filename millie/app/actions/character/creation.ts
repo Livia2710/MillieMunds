@@ -53,7 +53,7 @@ export async function createCharacter(data: {
   const occupation = data.occupation === undefined ? undefined : validatedText(data.occupation, 'Ocupação', { max: 100 })
   const dangerLevel = data.dangerLevel === undefined ? undefined : validatedText(data.dangerLevel, 'Nível de perigo', { max: 40 })
 
-  const race = await prisma.race.findUnique({ where: { id: raceId }, select: { name: true, isCorrupted: true } })
+  const race = await prisma.race.findFirst({ where: { id: raceId, universeWorld: { universe: { campaignId: membership.campaignId } } }, select: { name: true, isCorrupted: true } })
   if (!race) throw new Error('Raça não encontrada nesta campanha')
   const characterRank = calcCurrentRank(level, birthRank, race.isCorrupted)
   const attributeMax = getRankMax(characterRank)
@@ -140,7 +140,7 @@ export async function createPlayerCharacter(data: {
   if (attributes.some((value) => !Number.isInteger(value) || value < 1 || value > 10) || attributes.reduce((sum, value) => sum + value, 0) !== 25) {
     throw new Error('Os atributos devem ser inteiros entre 1 e 10, totalizando 25 pontos')
   }
-  const race = await prisma.race.findUnique({ where: { id: data.raceId }, select: { name: true, baseRank: true, element: true } })
+  const race = await prisma.race.findFirst({ where: { id: data.raceId, universeWorld: { universe: { campaignId: membership.campaignId } } }, select: { name: true, baseRank: true, element: true } })
   if (!race) throw new Error('Raça inválida')
   const allowedElements = ['trevas', 'luz', 'terra', 'agua', 'vento', 'fogo']
   const isRitualista = race.name.trim().toLocaleLowerCase('pt-BR') === 'ritualista' || race.element === 'escolha'

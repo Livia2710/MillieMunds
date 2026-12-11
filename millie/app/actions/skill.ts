@@ -6,7 +6,7 @@ import { findCampaignMembership, requireActiveMembership, requireAdmin, requireU
 import { revalidatePath } from 'next/cache'
 import { calcCurrentRank, calcFirstSkillUnlock, calcSkillUsesRequired } from '@/lib/utils/rank'
 import { oneOf, validatedInteger, validatedText } from '@/lib/validation'
-import { createUserNotification } from '@/lib/notifications'
+import { createCampaignEvent } from '@/lib/campaign-events'
 import type { SkillEvolutionStage } from '@/lib/types/skill'
 
 const SKILL_BRANCHES = ['ativa', 'passiva', 'reacao', 'aprimoramento'] as const
@@ -314,6 +314,7 @@ export async function unlockSkill(skillId: string) {
     where: { id: skillId, character: { campaignId: membership.campaignId } },
     select: {
       id: true,
+      characterId: true,
       name: true,
       isUnlocked: true,
       requiredCharacterLevel: true,
@@ -322,21 +323,26 @@ export async function unlockSkill(skillId: string) {
   })
   if (!skill) throw new Error('Habilidade não encontrada na campanha ativa')
 
-  await prisma.skill.update({
-    where: { id: skillId },
-    data:  { isUnlocked: true },
+  await prisma.$transaction(async (tx) => {
+    await tx.skill.update({ where: { id: skillId }, data: { isUnlocked: true } })
+    if (!skill.isUnlocked) {
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId,
+        actorUserId: userId,
+        targetCharacterId: skill.characterId,
+        type: 'SKILL_UNLOCKED',
+        summary: `Mestre desbloqueou ${skill.name} para ${skill.character.name}.`,
+        notices: skill.character.playerId && skill.character.level >= skill.requiredCharacterLevel ? [{
+          userId: skill.character.playerId,
+          preference: 'habilidadesDesbloqueadas',
+          type: 'skill_unlocked',
+          title: 'Habilidade desbloqueada',
+          message: `${skill.name} foi liberada para ${skill.character.name}.`,
+          href: '/habilidades',
+        }] : [],
+      })
+    }
   })
-
-  if (!skill.isUnlocked && skill.character.playerId && skill.character.level >= skill.requiredCharacterLevel) {
-    await createUserNotification({
-      userId: skill.character.playerId,
-      preference: 'habilidadesDesbloqueadas',
-      type: 'skill_unlocked',
-      title: 'Habilidade desbloqueada',
-      message: `${skill.name} foi liberada para ${skill.character.name}.`,
-      href: '/habilidades',
-    })
-  }
 
   revalidatePath('/habilidades')
 }
@@ -358,7 +364,7 @@ async function recordSkillUse(skillId: string) {
         id: skillId,
         character: { campaignId: membership.campaignId, playerId: userId },
       },
-      include: { character: { select: { birthRank: true } } },
+      include: { character: { select: { birthRank: true, id: true, name: true } } },
     })
     if (!skill) throw new Error('Habilidade não encontrada para seu personagem na campanha ativa')
     if (!skill.isUnlocked) throw new Error('Habilidade ainda não desbloqueada')
@@ -374,6 +380,15 @@ async function recordSkillUse(skillId: string) {
         currentLevel: leveledUp ? skill.currentLevel + 1 : skill.currentLevel,
       },
     })
+    if (leveledUp) {
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId,
+        actorUserId: userId,
+        targetCharacterId: skill.character.id,
+        type: 'SKILL_EVOLVED',
+        summary: `${skill.character.name} evoluiu ${skill.name} para o nível ${updated.currentLevel}.`,
+      })
+    }
     return { leveledUp, newLevel: updated.currentLevel, uses: updated.uses, usesRequired }
   })
 
@@ -427,6 +442,15 @@ export async function registerInnateSkillUse(raceSkillId: string, characterId: s
         currentLevel: leveledUp ? progress.currentLevel + 1 : progress.currentLevel,
       },
     })
+    if (leveledUp) {
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId,
+        actorUserId: userId,
+        targetCharacterId: character.id,
+        type: 'INNATE_SKILL_EVOLVED',
+        summary: `${character.name} evoluiu ${raceSkill.name} para o nível ${updated.currentLevel}.`,
+      })
+    }
     return { leveledUp, newLevel: updated.currentLevel, uses: updated.uses, usesRequired }
   })
 
@@ -440,11 +464,21 @@ export async function setCharacterSkillLevel(skillId: string, level: number) {
   const membership = await requireActiveMembership(userId, 'MASTER')
   const skill = await prisma.skill.findFirst({
     where: { id: skillId, character: { campaignId: membership.campaignId } },
-    select: { id: true, maxLevel: true },
+    select: { id: true, name: true, currentLevel: true, maxLevel: true, characterId: true, character: { select: { name: true, playerId: true } } },
   })
   if (!skill) throw new Error('Habilidade treinada não encontrada na campanha ativa')
   const nextLevel = validatedInteger(level, 'Forma da habilidade', 0, skill.maxLevel)
-  await prisma.skill.update({ where: { id: skill.id }, data: { currentLevel: nextLevel, uses: 0 } })
+  await prisma.$transaction(async tx => {
+    await tx.skill.update({ where: { id: skill.id }, data: { currentLevel: nextLevel, uses: 0 } })
+    if (nextLevel !== skill.currentLevel) await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: userId, targetCharacterId: skill.characterId,
+      type: 'SKILL_LEVEL_CHANGED', summary: `Mestre alterou ${skill.name} de ${skill.currentLevel} para ${nextLevel} para ${skill.character.name}.`,
+      notices: nextLevel > skill.currentLevel && skill.character.playerId ? [{
+        userId: skill.character.playerId, preference: 'habilidadesDesbloqueadas', type: 'skill_evolved',
+        title: 'Habilidade evoluída', message: `${skill.name} evoluiu para ${skill.character.name}.`, href: '/habilidades',
+      }] : [],
+    })
+  })
   revalidatePath('/habilidades')
   return { level: nextLevel, maxLevel: skill.maxLevel }
 }
@@ -454,19 +488,31 @@ export async function setCharacterInnateSkillLevel(raceSkillId: string, characte
   const membership = await requireActiveMembership(userId, 'MASTER')
   const character = await prisma.character.findFirst({
     where: { id: characterId, campaignId: membership.campaignId },
-    select: { id: true, raceId: true },
+    select: { id: true, raceId: true, name: true, playerId: true },
   })
   if (!character) throw new Error('Personagem não encontrado na campanha ativa')
   const raceSkill = await prisma.raceSkill.findFirst({
     where: { id: raceSkillId, raceId: character.raceId },
-    select: { id: true, maxLevel: true },
+    select: { id: true, name: true, maxLevel: true },
   })
   if (!raceSkill) throw new Error('Habilidade inata não pertence à raça deste personagem')
   const nextLevel = validatedInteger(level, 'Forma da habilidade', 0, raceSkill.maxLevel)
-  await prisma.characterRaceSkill.upsert({
-    where: { characterId_raceSkillId: { characterId: character.id, raceSkillId: raceSkill.id } },
-    create: { characterId: character.id, raceSkillId: raceSkill.id, currentLevel: nextLevel, uses: 0 },
-    update: { currentLevel: nextLevel, uses: 0 },
+  await prisma.$transaction(async tx => {
+    const previous = await tx.characterRaceSkill.findUnique({ where: { characterId_raceSkillId: { characterId: character.id, raceSkillId: raceSkill.id } }, select: { currentLevel: true } })
+    await tx.characterRaceSkill.upsert({
+      where: { characterId_raceSkillId: { characterId: character.id, raceSkillId: raceSkill.id } },
+      create: { characterId: character.id, raceSkillId: raceSkill.id, currentLevel: nextLevel, uses: 0 },
+      update: { currentLevel: nextLevel, uses: 0 },
+    })
+    const oldLevel = previous?.currentLevel ?? 0
+    if (nextLevel !== oldLevel) await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: userId, targetCharacterId: character.id,
+      type: 'INNATE_SKILL_LEVEL_CHANGED', summary: `Mestre alterou ${raceSkill.name} de ${oldLevel} para ${nextLevel} para ${character.name}.`,
+      notices: nextLevel > oldLevel && character.playerId ? [{
+        userId: character.playerId, preference: 'habilidadesDesbloqueadas', type: 'skill_evolved',
+        title: 'Habilidade evoluída', message: `${raceSkill.name} evoluiu para ${character.name}.`, href: '/habilidades',
+      }] : [],
+    })
   })
   revalidatePath('/habilidades')
   return { level: nextLevel, maxLevel: raceSkill.maxLevel }

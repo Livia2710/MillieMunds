@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { CONDITION_LABELS, MANUAL_CONDITIONS, type ManualCondition } from '@/lib/utils/conditions'
 import { findCampaignMembership, requireActiveMembership, requireCharacterInActiveCampaign, requireUserId } from '@/lib/authorization'
 import { validatedText } from '@/lib/validation'
+import { createCampaignEvent } from '@/lib/campaign-events'
 
 export async function addCondition(characterId: string, type: ManualCondition) {
   const session = await auth()
@@ -23,6 +24,12 @@ export async function addCondition(characterId: string, type: ManualCondition) {
     })
     if (existing) throw new Error(`Personagem já está com a condição ${CONDITION_LABELS[type]}`)
     await tx.characterCondition.create({ data: { characterId, type } })
+    const character = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { id: true, name: true, playerId: true } })
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: character.id,
+      type: 'CONDITION_APPLIED', summary: `Mestre aplicou ${CONDITION_LABELS[type]} em ${character.name}.`,
+      notices: character.playerId ? [{ userId: character.playerId, preference: 'condicoes', type: 'condition_applied', title: 'Condição aplicada', message: `${CONDITION_LABELS[type]} foi aplicada a ${character.name}.`, href: '/perfil' }] : [],
+    })
   })
 
   revalidatePath('/mestre')
@@ -35,12 +42,21 @@ export async function removeCondition(conditionId: string) {
 
   const membership = await findCampaignMembership({ where: { userId: session.user.id, active: true, role: 'MASTER' }, select: { campaignId: true } })
   if (!membership) throw new Error('Apenas o Mestre pode remover condições')
-  const condition = await prisma.characterCondition.findFirst({ where: { id: conditionId, character: { campaignId: membership.campaignId } }, select: { id: true } })
+  const condition = await prisma.characterCondition.findFirst({ where: { id: conditionId, character: { campaignId: membership.campaignId } }, select: { id: true, type: true, character: { select: { id: true, name: true, playerId: true } } } })
   if (!condition) throw new Error('Condição não encontrada nesta campanha')
 
-  await prisma.characterCondition.update({
-    where: { id: condition.id },
-    data: { removedAt: new Date() },
+  await prisma.$transaction(async tx => {
+    const updated = await tx.characterCondition.updateMany({ where: { id: condition.id, removedAt: null }, data: { removedAt: new Date() } })
+    if (updated.count) {
+      const label = condition.type.startsWith('custom:')
+        ? (await tx.campaignConditionDefinition.findFirst({ where: { id: condition.type.slice(7), campaignId: membership.campaignId }, select: { name: true } }))?.name ?? 'condição personalizada'
+        : CONDITION_LABELS[condition.type as ManualCondition] ?? 'condição'
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: condition.character.id,
+        type: 'CONDITION_REMOVED', summary: `Mestre removeu ${label} de ${condition.character.name}.`,
+        notices: condition.character.playerId ? [{ userId: condition.character.playerId, preference: 'condicoes', type: 'condition_removed', title: 'Condição removida', message: `${label} foi removida de ${condition.character.name}.`, href: '/perfil' }] : [],
+      })
+    }
   })
 
   revalidatePath('/mestre')
@@ -102,7 +118,13 @@ export async function deleteCampaignConditionDefinition(definitionId: string) {
   await prisma.$transaction(async tx => {
     const definition = await tx.campaignConditionDefinition.findFirst({ where: { id: definitionId, campaignId: membership.campaignId } })
     if (!definition) throw new Error('Condição não encontrada nesta campanha')
+    const affected = await tx.characterCondition.findMany({ where: { type: `custom:${definition.id}`, removedAt: null, character: { campaignId: membership.campaignId } }, select: { character: { select: { id: true, name: true, playerId: true } } } })
     await tx.characterCondition.updateMany({ where: { type: `custom:${definition.id}`, removedAt: null, character: { campaignId: membership.campaignId } }, data: { removedAt: new Date() } })
+    for (const { character } of affected) await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: userId, targetCharacterId: character.id,
+      type: 'CONDITION_REMOVED', summary: `Mestre removeu ${definition.name} de ${character.name}.`,
+      notices: character.playerId ? [{ userId: character.playerId, preference: 'condicoes', type: 'condition_removed', title: 'Condição removida', message: `${definition.name} foi removida de ${character.name}.`, href: '/perfil' }] : [],
+    })
     await tx.campaignConditionDefinition.delete({ where: { id: definition.id } })
   })
   revalidatePath('/mestre')
@@ -120,6 +142,12 @@ export async function addCampaignCondition(characterId: string, definitionId: st
     const existing = await tx.characterCondition.findFirst({ where: { characterId, type, removedAt: null } })
     if (existing) throw new Error(`Personagem já está com a condição ${definition.name}`)
     await tx.characterCondition.create({ data: { characterId, type } })
+    const character = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { id: true, name: true, playerId: true } })
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: userId, targetCharacterId: character.id,
+      type: 'CONDITION_APPLIED', summary: `Mestre aplicou ${definition.name} em ${character.name}.`,
+      notices: character.playerId ? [{ userId: character.playerId, preference: 'condicoes', type: 'condition_applied', title: 'Condição aplicada', message: `${definition.name} foi aplicada a ${character.name}.`, href: '/perfil' }] : [],
+    })
   })
   revalidatePath('/mestre')
   revalidatePath('/perfil')

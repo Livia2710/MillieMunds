@@ -10,6 +10,7 @@ export interface NotificationPreferences {
   habilidadesDesbloqueadas: boolean;
   atualizacoesSistema: boolean;
   progressao: boolean;
+  condicoes: boolean;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -24,4 +25,5 @@ export const DEFAULT_NOTIFICATIONS: NotificationPreferences = {
   habilidadesDesbloqueadas: true,
   atualizacoesSistema: false,
   progressao: true,
+  condicoes: true,
 };

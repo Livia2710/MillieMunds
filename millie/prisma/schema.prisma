@@ -114,6 +114,7 @@ model Campaign {
   worlds                 World[]
   characters             Character[]
   items                  InventoryItem[]
+  catalogItems           CatalogItem[]
   explorationMaps        ExplorationMap[]
   explorationState       CampaignExplorationState?
   explorationDiscoveries ExplorationDiscovery[]
@@ -661,18 +662,19 @@ model TarotDraw {
 // ─── INVENTÁRIO ───────────────────────────────────────────
 
 model InventoryItem {
-  id         String  @id @default(cuid())
-  name       String
-  slug       String
-  category   String // equipamento | consumivel | material | reliquia | livro | outro
-  rarity     String
-  quantity   Int     @default(1)
-  image      String?
-  worldSlug  String?
-  isLocked   Boolean @default(false)
-  isDraft    Boolean @default(false)
-  campaignId String
-  ownerId    String?
+  id            String  @id @default(cuid())
+  catalogItemId String?
+  name          String
+  slug          String
+  category      String // equipamento | consumivel | material | reliquia | livro | outro
+  rarity        String
+  quantity      Int     @default(1)
+  image         String?
+  worldSlug     String?
+  isLocked      Boolean @default(false)
+  isDraft       Boolean @default(false)
+  campaignId    String
+  ownerId       String?
 
   // campos específicos por tipo (nullable)
   forgedBy               String? // equipamento
@@ -693,20 +695,62 @@ model InventoryItem {
   pageHeader             String  @default("")
   pageFooter             String  @default("")
 
-  campaign Campaign      @relation(fields: [campaignId], references: [id])
-  chapters ItemChapter[]
+  campaign    Campaign      @relation(fields: [campaignId], references: [id])
+  catalogItem CatalogItem?  @relation(fields: [catalogItemId, campaignId], references: [id, campaignId], onDelete: Restrict)
+  chapters    ItemChapter[]
 
   @@unique([slug, campaignId])
   @@index([campaignId, ownerId])
 }
 
+model CatalogItem {
+  id         String  @id @default(cuid())
+  name       String
+  slug       String
+  category   String
+  rarity     String
+  price      Int     @default(0)
+  image      String?
+  worldSlug  String?
+  isLocked   Boolean @default(false)
+  isDraft    Boolean @default(false)
+  campaignId String
+
+  forgedBy               String?
+  effect                 String?
+  equipmentType          String?
+  equipmentSubtype       String?
+  equipmentEffects       Json?
+  equipmentMaxDurability Int?
+  origin                 String?
+  consumableType         String?
+  author                 String?
+  coverType              String?
+  coverColor             String?
+  coverImage             String?
+  pageColor              String  @default("#f7f3e9")
+  pageTexture            Boolean @default(true)
+  pageHeader             String  @default("")
+  pageFooter             String  @default("")
+
+  campaign           Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  inventoryInstances InventoryItem[]
+  chapters           ItemChapter[]
+
+  @@unique([slug, campaignId])
+  @@unique([id, campaignId])
+  @@index([campaignId])
+}
+
 model ItemChapter {
-  id      String        @id @default(cuid())
-  title   String
-  content String        @db.Text
-  order   Int
-  itemId  String
-  item    InventoryItem @relation(fields: [itemId], references: [id])
+  id            String        @id @default(cuid())
+  title         String
+  content       String        @db.Text
+  order         Int
+  itemId        String
+  catalogItemId String?
+  item          InventoryItem @relation(fields: [itemId], references: [id])
+  catalogItem   CatalogItem?  @relation(fields: [catalogItemId], references: [id])
 }
 
 // Buckets de limite de tentativas compartilhados entre instâncias serverless.

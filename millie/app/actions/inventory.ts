@@ -137,11 +137,16 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
 
   await prisma.$transaction(async tx => {
     await tx.inventoryItem.update({ where: { id: item.id }, data: { ownerId: characterId, ...(characterId ? { isLocked: false } : {}) } })
-    if (characterId && item.ownerId !== characterId) await createCampaignEvent(tx, {
-      campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: characterId,
-      type: 'ITEM_TRANSFERRED', summary: `Mestre entregou ${item.name} a ${recipientCharacterName}.`,
-      notices: recipientId ? [{ userId: recipientId, preference: 'itensAdicionados', type: 'item_added', title: 'Novo item no inventário', message: `${item.name} foi entregue a ${recipientCharacterName}.`, href: '/inventario' }] : [],
-    })
+    if (item.ownerId !== characterId) {
+      const previousOwner = item.ownerId ? await tx.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true } }) : null
+      const notices = []
+      if (recipientId) notices.push({ userId: recipientId, preference: 'itensAdicionados' as const, type: 'item_added', title: 'Novo item no inventário', message: `${item.name} foi entregue a ${recipientCharacterName}.`, href: '/inventario' })
+      if (previousOwner?.playerId && previousOwner.playerId !== recipientId) notices.push({ userId: previousOwner.playerId, preference: 'itensAdicionados' as const, type: 'item_removed', title: 'Item retirado do inventário', message: `${item.name} foi retirado de ${previousOwner.name} pelo Mestre.`, href: '/inventario' })
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: characterId ?? previousOwner?.id,
+        type: 'ITEM_TRANSFERRED', summary: `Mestre transferiu ${item.name}${previousOwner ? ` de ${previousOwner.name}` : ''}${characterId ? ` para ${recipientCharacterName}` : ' de volta ao estoque'}.`, notices,
+      })
+    }
   })
 
   revalidatePath('/inventario')
@@ -231,11 +236,17 @@ export async function transferInventoryItem(itemId: string, characterId: string 
       },
       })
     }
-    if (recipientId && lockedItem.ownerId !== characterId) await createCampaignEvent(tx, {
-      campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: characterId,
-      type: 'ITEM_TRANSFERRED', summary: `Mestre entregou ${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${lockedItem.name} a ${recipientCharacterName}.`,
-      notices: [{ userId: recipientId, preference: 'itensAdicionados', type: 'item_added', title: 'Novo item no inventário', message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${lockedItem.name} ${quantity === 1 ? 'foi entregue' : 'foram entregues'} a ${recipientCharacterName}.`, href: '/inventario' }],
-    })
+    if (lockedItem.ownerId !== characterId) {
+      const previousOwner = lockedItem.ownerId ? await tx.character.findFirst({ where: { id: lockedItem.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true } }) : null
+      const quantityLabel = `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${lockedItem.name}`
+      const notices = []
+      if (recipientId) notices.push({ userId: recipientId, preference: 'itensAdicionados' as const, type: 'item_added', title: 'Novo item no inventário', message: `${quantityLabel} ${quantity === 1 ? 'foi entregue' : 'foram entregues'} a ${recipientCharacterName}.`, href: '/inventario' })
+      if (previousOwner?.playerId && previousOwner.playerId !== recipientId) notices.push({ userId: previousOwner.playerId, preference: 'itensAdicionados' as const, type: 'item_removed', title: 'Item retirado do inventário', message: `${quantityLabel} foram retiradas de ${previousOwner.name} pelo Mestre.`, href: '/inventario' })
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: characterId ?? previousOwner?.id,
+        type: 'ITEM_TRANSFERRED', summary: `Mestre transferiu ${quantityLabel}${previousOwner ? ` de ${previousOwner.name}` : ''}${characterId ? ` para ${recipientCharacterName}` : ' de volta ao estoque'}.`, notices,
+      })
+    }
   })
 
   revalidatePath('/inventario')

@@ -26,13 +26,13 @@ const accentFor = (id: string) =>
 
 export default function AtlasCosmicMap({
   universes,
-  isAdmin,
+  isMaster,
   originUniverseId,
   onSelectUniverse,
   onCreateUniverse,
 }: {
   universes: Universe[];
-  isAdmin: boolean;
+  isMaster: boolean;
   originUniverseId?: string;
   onSelectUniverse: (id: string) => void;
   onCreateUniverse: () => void;
@@ -216,7 +216,7 @@ export default function AtlasCosmicMap({
           </button>
         </div>
       )}
-      {isAdmin && universes.length === 0 && (
+      {isMaster && universes.length === 0 && (
         <button
           className="absolute bottom-3 border border-bege-escuro/40 bg-roxo-escuro/70 px-4 py-2 font-title text-xs uppercase tracking-widest text-bege-claro"
           onClick={onCreateUniverse}

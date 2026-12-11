@@ -75,7 +75,7 @@ type Universe = {
   visibility: string;
   worlds: World[];
 };
-type Data = { isMaster: boolean; isAdmin: boolean; universes: Universe[] };
+type Data = { isMaster: boolean; universes: Universe[] };
 
 type Form = Record<string, string | boolean>;
 const EMPTY: Form = {
@@ -378,7 +378,7 @@ export default function AtlasClient({ data }: { data: Data }) {
         <div className="relative z-10 grid min-h-[78vh] lg:grid-cols-[320px_minmax(0,1fr)]">
           <AtlasSidebar
             universes={data.universes}
-            isAdmin={data.isAdmin}
+            isMaster={data.isMaster}
             selectedUniverseId={universeId}
             onCreateUniverse={() => openForm("universe")}
             onSelectUniverse={enterUniverse}
@@ -436,7 +436,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                       Voltar
                     </button>
                   )}
-                  {data.isAdmin && level === "universe" && universe && (
+                  {data.isMaster && level === "universe" && universe && (
                     <button
                       className={button}
                       onClick={() => openForm("universe", universe)}
@@ -450,7 +450,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                       if (typedName !== null) removeEntry(() => deleteAtlasUniverse(universe.id, typedName), "Universo excluído.", "cosmos");
                     }}>Excluir universo</button>
                   )}
-                  {data.isAdmin && level === "universe" && (
+                  {data.isMaster && level === "universe" && (
                     <button
                       className={button}
                       onClick={() => openForm("world")}
@@ -458,7 +458,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                       + Mundo
                     </button>
                   )}
-                  {data.isAdmin && level === "world" && world && (
+                  {data.isMaster && level === "world" && world && (
                     <button
                       className={button}
                       onClick={() => openForm("world", world)}
@@ -471,12 +471,12 @@ export default function AtlasClient({ data }: { data: Data }) {
                       if (window.confirm(`Excluir o mundo “${world.name}”?`)) removeEntry(() => deleteAtlasWorld(world.id), "Mundo excluído.", "universe");
                     }}>Excluir mundo</button>
                   )}
-                  {data.isAdmin && level === "world" && (
+                  {data.isMaster && level === "world" && (
                     <button className={button} onClick={() => openForm("race")}>
                       + Raça
                     </button>
                   )}
-                  {data.isAdmin && level === "race" && race && (
+                  {data.isMaster && level === "race" && race && (
                     <button
                       className={button}
                       onClick={() => openForm("race", race)}
@@ -495,7 +495,7 @@ export default function AtlasClient({ data }: { data: Data }) {
             {level === "cosmos" && atlasSection === "universes" && (
               <AtlasCosmicMap
                 universes={visibleUniverses}
-                isAdmin={data.isAdmin}
+                isMaster={data.isMaster}
                 originUniverseId={
                   data.universes.find((item) => item.kind === "origin")?.id
                 }
@@ -507,7 +507,7 @@ export default function AtlasClient({ data }: { data: Data }) {
               <AtlasLibraryView
                 section={atlasSection}
                 universes={data.universes}
-                isAdmin={data.isAdmin}
+                isMaster={data.isMaster}
                 onSelectWorld={(u, w) => {
                   setUniverseId(u);
                   setWorldId(w);
@@ -534,7 +534,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                 <AtlasLibraryView
                   section="worlds"
                   universes={[universe]}
-                  isAdmin={data.isAdmin}
+                  isMaster={data.isMaster}
                   onSelectWorld={(u, w) => {
                     setUniverseId(u);
                     setWorldId(w);
@@ -562,7 +562,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                   section="races"
                   universes={universe ? [universe] : []}
                   initialWorldId={world.id}
-                  isAdmin={data.isAdmin}
+                  isMaster={data.isMaster}
                   onSelectWorld={(u, w) => {
                     setUniverseId(u);
                     setWorldId(w);
@@ -615,7 +615,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                       </section>
                     ))}
                   </div>
-                  {data.isAdmin && race.masterNotes && (
+                  {data.isMaster && race.masterNotes && (
                     <p className="border border-amber-200/20 bg-amber-950/20 p-4 text-sm text-amber-100/70">
                       <strong>Notas do Mestre:</strong> {race.masterNotes}
                     </p>
@@ -626,7 +626,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                     <h3 className="font-title text-xs uppercase tracking-widest text-bege-medio">
                       Habilidades inatas
                     </h3>
-                    {data.isAdmin && (
+                    {data.isMaster && (
                       <button
                         onClick={() => setSkillOpen(true)}
                         className="text-xs text-bege-medio hover:text-bege-claro"
@@ -666,7 +666,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                       </p>
                     )}
                   </div>
-                  {data.isAdmin && (
+                  {data.isMaster && (
                     <div className="mt-5 border-t border-bege-escuro/20 pt-4">
                       <button
                         className={`${button} w-full`}

@@ -36,11 +36,10 @@ export async function addAtlasTemplatesToCampaign(sourceUniverseIds: string[]) {
 
 export async function getAtlasData() {
   const session = await auth()
-  if (!session?.user?.id) return { isMaster: false, isAdmin: false, universes: [] }
+  if (!session?.user?.id) return { isMaster: false, universes: [] }
   const membership = await getActiveMembership(session.user.id)
   const isMaster = membership?.role === 'MASTER'
-  const isAdmin = isMaster
-  if (!membership) return { isMaster: false, isAdmin: false, universes: [] }
+  if (!membership) return { isMaster: false, universes: [] }
   const [universes, discoveries] = await Promise.all([
     prisma.universe.findMany({
       where: { campaignId: membership.campaignId },
@@ -65,7 +64,7 @@ export async function getAtlasData() {
       })),
     })),
   }))
-  return { isMaster, isAdmin, universes: safeUniverses }
+  return { isMaster, universes: safeUniverses }
 }
 
 

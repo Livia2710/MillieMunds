@@ -93,7 +93,7 @@ function MiniRank({ rank }: { rank: string }) {
 export default function AtlasLibraryView({
   section,
   universes,
-  isAdmin,
+  isMaster,
   onSelectWorld,
   onSelectRace,
   onEditWorld,
@@ -102,7 +102,7 @@ export default function AtlasLibraryView({
 }: {
   section: Section;
   universes: Universe[];
-  isAdmin: boolean;
+  isMaster: boolean;
   onSelectWorld: (universeId: string, worldId: string) => void;
   onSelectRace: (universeId: string, worldId: string, raceId: string) => void;
   onEditWorld: (world: World) => void;
@@ -455,7 +455,7 @@ export default function AtlasLibraryView({
                     </div>
                   </div>
                 </button>
-                {isAdmin && (
+                {isMaster && (
                   <button
                     aria-label={`Editar mundo ${world.name}`}
                     title="Editar mundo"
@@ -524,7 +524,7 @@ export default function AtlasLibraryView({
                     </span>
                   </span>
                 </button>
-                {isAdmin && (
+                {isMaster && (
                   <button
                     aria-label={`Editar raça ${race.name}`}
                     title="Editar raça"
@@ -549,7 +549,7 @@ export default function AtlasLibraryView({
             : "Nenhuma raça encontrada."}
         </p>
       )}
-      {section === "worlds" && worlds.length === 0 && isAdmin && (
+      {section === "worlds" && worlds.length === 0 && isMaster && (
         <p className="mt-3 text-center text-xs text-bege-medio/60">
           Use o lápis de edição do universo para adicionar mundos.
         </p>

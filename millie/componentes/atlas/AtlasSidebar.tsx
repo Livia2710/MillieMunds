@@ -25,7 +25,7 @@ type Universe = {
 
 export default function AtlasSidebar({
   universes,
-  isAdmin,
+  isMaster,
   selectedUniverseId,
   onCreateUniverse,
   onSelectUniverse,
@@ -33,7 +33,7 @@ export default function AtlasSidebar({
   onVisibleUniversesChange,
 }: {
   universes: Universe[];
-  isAdmin: boolean;
+  isMaster: boolean;
   selectedUniverseId: string;
   onCreateUniverse: () => void;
   onSelectUniverse: (id: string) => void;
@@ -247,7 +247,7 @@ export default function AtlasSidebar({
             linhagens registradas
           </p>
         </div>
-        {isAdmin && (
+        {isMaster && (
           <button
             onClick={onCreateUniverse}
             className="mt-4 w-full border border-bege-escuro/45 bg-roxo-escuro/40 px-3 py-2.5 font-title text-[10px] uppercase tracking-[.12em] text-bege-claro transition hover:border-bege-medio hover:bg-bege-escuro/10"

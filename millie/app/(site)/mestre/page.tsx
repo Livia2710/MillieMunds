@@ -10,6 +10,7 @@ import MestreTaro from '@/componentes/mestre/MestreTaro'
 import MestreCondicoes from '@/componentes/mestre/MestreCondicoes'
 import MestreConteudos from '@/componentes/mestre/MestreConteudos'
 import MestreCampaignControl from '@/componentes/mestre/MestreCampaignControl'
+import MestreDiario from '@/componentes/mestre/MestreDiario'
 import type { MasterPlayer, MasterCharacter } from '@/lib/types/character'
 
 type RawTarotDraw = {
@@ -38,15 +39,17 @@ type MasterData = {
 }
 
 export default function MestrePage() {
-  const { isMaster, hasCampaign, loading: ctxLoading } = useCampaign()
+  const { isMaster, hasCampaign, loading: ctxLoading, latestEventId } = useCampaign()
   const [data, setData]       = useState<MasterData | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let current = true
     getMasterPageData()
-      .then((d) => setData(d as unknown as MasterData))
-      .finally(() => setLoading(false))
-  }, [])
+      .then((d) => { if (current) setData(d as unknown as MasterData) })
+      .finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
+  }, [latestEventId])
 
   function refreshData() {
     getMasterPageData().then((d) => { if (d) setData(d as unknown as MasterData) })
@@ -90,6 +93,7 @@ export default function MestrePage() {
       <MestreJogadores players={data.players} conditionDefinitions={data.conditionDefinitions} />
       <MestreEvolucao eligible={data.eligibleForEvolution} />
       <MestreTaro draws={data.allTarotDraws} />
+      <MestreDiario eventVersion={latestEventId} />
     </div>
   )
 }

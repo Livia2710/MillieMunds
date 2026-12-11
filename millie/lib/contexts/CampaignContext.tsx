@@ -34,6 +34,7 @@ type CampaignContextType = {
   roomChoice: CampaignRoomChoice | null;
   notifications: CampaignNotice[];
   unreadCount: number;
+  latestEventId: string | null;
   refreshCampaigns: () => Promise<void>;
   markRead: (id: string) => Promise<void>;
   createCampaign: (name: string, description: string) => Promise<void>;
@@ -54,6 +55,7 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<CampaignNotice[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const latestEventId = useRef<string | null>(null);
+  const [eventVersion, setEventVersion] = useState<string | null>(null);
 
   const fetchCampaigns = useCallback(async () => {
     const data = await getCampaignSyncSnapshot(false);
@@ -63,6 +65,7 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
     setNotifications((data?.notifications as CampaignNotice[] | undefined) ?? []);
     setUnreadCount(data?.unreadCount ?? 0);
     latestEventId.current = data?.latestEventId ?? null;
+    setEventVersion(data?.latestEventId ?? null);
     setLoading(false);
   }, []);
 
@@ -76,6 +79,7 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
     setUnreadCount(data.unreadCount);
     if (latestEventId.current && data.latestEventId && latestEventId.current !== data.latestEventId) router.refresh();
     latestEventId.current = data.latestEventId;
+    setEventVersion(data.latestEventId);
     if (data.toasts.length) {
       if (reason === 'initial' || reason === 'visible') toast.info(`Você tem ${data.toasts.length} ${data.toasts.length === 1 ? 'novidade' : 'novidades'} desde a última visita.`);
       else if (data.toasts.length > 3) toast.info(`Você tem ${data.toasts.length} novidades na campanha.`);
@@ -121,6 +125,7 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
         roomChoice,
         notifications,
         unreadCount,
+        latestEventId: eventVersion,
         refreshCampaigns: fetchCampaigns,
         markRead,
         createCampaign,

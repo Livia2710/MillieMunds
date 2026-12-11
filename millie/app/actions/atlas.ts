@@ -7,6 +7,7 @@ import { oneOf, validatedText, validateImageUrl } from '@/lib/validation'
 import { ELEMENT_KEYS } from '@/lib/catalogs'
 import { revalidatePath } from 'next/cache'
 import { copyAtlasUniverses } from '@/lib/atlas-copy'
+import { buildAtlasImportPlan, type AtlasImportFiles } from '@/lib/atlas-csv-import'
 
 const VISIBILITY = ['PUBLIC', 'DISCOVERED', 'MASTER_ONLY'] as const
 const UNIVERSE_KINDS = ['origin', 'universe', 'multiversal'] as const
@@ -32,6 +33,20 @@ export async function addAtlasTemplatesToCampaign(sourceUniverseIds: string[]) {
     await copyAtlasUniverses(tx, ids, membership.campaignId)
   })
   revalidatePath('/atlas')
+}
+
+export async function previewAtlasCsvImport(universeId: string, files: AtlasImportFiles) {
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const id = validatedText(universeId, 'Universo', { min: 1, max: 100 })
+  const target = await prisma.universe.findFirst({ where: { id, campaignId: membership.campaignId }, select: { id: true } })
+  if (!target) throw new Error('Universo não encontrado na campanha ativa')
+  const plan = await prisma.$transaction((tx) => buildAtlasImportPlan(tx, id, files))
+  return {
+    errors: plan.errors,
+    warnings: plan.warnings,
+    worldsToCreate: plan.worldsToCreate,
+    counts: { races: plan.races.filter((race) => !race.existsId).length, skills: plan.skills.filter((skill) => !skill.existsId).length, evolutions: plan.evolutions.filter((evolution) => !evolution.exists).length, stages: plan.stages.filter((stage) => !plan.warnings.some((issue) => issue.file === 'etapas.csv' && issue.line === stage.line && issue.message.includes('habilidade já existe'))).length },
+  }
 }
 
 export async function getAtlasData() {

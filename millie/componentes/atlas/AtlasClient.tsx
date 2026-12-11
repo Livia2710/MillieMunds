@@ -23,6 +23,7 @@ import {
   deleteAtlasUniverse,
   deleteAtlasWorld,
   getAtlasTemplateChoices,
+  previewAtlasCsvImport,
   revealAtlasEntry,
   updateAtlasRace,
   updateAtlasUniverse,
@@ -32,6 +33,7 @@ import AtlasCosmicMap from "@/componentes/atlas/AtlasCosmicMap";
 import AtlasSidebar from "@/componentes/atlas/AtlasSidebar";
 import AtlasLibraryView from "@/componentes/atlas/AtlasLibraryView";
 import { ATLAS_CSV_FILES, atlasCsvTemplate, type AtlasCsvFileKey } from "@/lib/atlas-csv-format";
+import { decodeAtlasCsvFile } from "@/lib/atlas-csv-browser";
 
 type Skill = {
   id: string;
@@ -172,6 +174,9 @@ export default function AtlasClient({ data }: { data: Data }) {
   const [editing, setEditing] = useState(false);
   const [skillOpen, setSkillOpen] = useState(false);
   const [csvToolsOpen, setCsvToolsOpen] = useState(false);
+  const [csvFiles, setCsvFiles] = useState<Partial<Record<AtlasCsvFileKey, string>>>({});
+  const [csvPreview, setCsvPreview] = useState<Awaited<ReturnType<typeof previewAtlasCsvImport>> | null>(null);
+  const [csvBusy, setCsvBusy] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [atlasTemplates, setAtlasTemplates] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
@@ -363,7 +368,27 @@ export default function AtlasClient({ data }: { data: Data }) {
     anchor.href = url;
     anchor.download = ATLAS_CSV_FILES[key].filename;
     anchor.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function setCsvFile(key: AtlasCsvFileKey, file?: File) {
+    setCsvPreview(null);
+    if (!file) { setCsvFiles((current) => ({ ...current, [key]: undefined })); return; }
+    try {
+      const content = await decodeAtlasCsvFile(file);
+      setCsvFiles((current) => ({ ...current, [key]: content }));
+    }
+    catch { toast.error(`Não foi possível ler ${file.name}.`); }
+  }
+
+  async function previewCsv() {
+    if (!universe) { toast.error("Selecione um universo para importar."); return; }
+    setCsvBusy(true);
+    try {
+      const preview = await previewAtlasCsvImport(universe.id, { races: csvFiles.races ?? "", skills: csvFiles.skills ?? "", evolutions: csvFiles.evolutions, stages: csvFiles.stages });
+      setCsvPreview(preview);
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível validar os CSVs."); }
+    finally { setCsvBusy(false); }
   }
 
   const button =
@@ -486,7 +511,7 @@ export default function AtlasClient({ data }: { data: Data }) {
                   {data.isMaster && level === "world" && (
                     <div className="flex gap-2">
                       <button className={button} onClick={() => openForm("race")}>+ Raça</button>
-                      <button className={button} onClick={() => setCsvToolsOpen(true)}>CSV</button>
+                      <button className={button} onClick={() => { setCsvPreview(null); setCsvToolsOpen(true); }}>CSV</button>
                     </div>
                   )}
                   {data.isMaster && level === "race" && race && (
@@ -915,13 +940,24 @@ export default function AtlasClient({ data }: { data: Data }) {
         />
       )}
       <MillieModal isOpen={csvToolsOpen} onClose={() => setCsvToolsOpen(false)} title="Modelos CSV do Atlas">
-        <div className="space-y-3 text-sm text-bege-claro/75">
-          <p>Os arquivos usam cabeçalhos em português e abrem em Excel com separador ponto e vírgula. Listas curtas usam |. Deixe em branco os campos que devem receber o padrão.</p>
+        <div className="max-h-[70vh] space-y-4 overflow-y-auto text-sm text-bege-claro/75">
+          <p>Importação no universo selecionado. Arquivos em UTF-8 ou salvos pelo Excel em português; aceitamos vírgula ou ponto e vírgula. Listas curtas usam |. Evoluções e etapas são opcionais.</p>
           {(Object.keys(ATLAS_CSV_FILES) as AtlasCsvFileKey[]).map((key) => (
-            <button key={key} className={`${button} w-full text-left`} onClick={() => downloadCsvTemplate(key)}>
-              Baixar {ATLAS_CSV_FILES[key].filename}{key === "evolutions" || key === "stages" ? " (opcional)" : ""}
-            </button>
+            <div key={key} className="flex flex-wrap items-center gap-2 border-b border-bege-medio/10 pb-3">
+              <button className={button} onClick={() => downloadCsvTemplate(key)}>Baixar {ATLAS_CSV_FILES[key].filename}</button>
+              <label className="flex-1 text-xs">Selecionar{key === "evolutions" || key === "stages" ? " (opcional)" : ""}
+                <input type="file" accept=".csv,text/csv" className="mt-1 block w-full text-xs" onChange={(event) => void setCsvFile(key, event.target.files?.[0])} />
+              </label>
+            </div>
           ))}
+          <button className={`${button} w-full`} disabled={csvBusy || !csvFiles.races || !csvFiles.skills} onClick={() => void previewCsv()}>{csvBusy ? "Validando…" : "Validar e mostrar prévia"}</button>
+          {csvPreview && <section aria-live="polite" className="space-y-2 border-t border-bege-medio/20 pt-3 text-xs">
+            <p>{csvPreview.counts.races} raça(s), {csvPreview.counts.skills} habilidade(s), {csvPreview.counts.evolutions} evolução(ões) e {csvPreview.counts.stages} etapa(s) novas.</p>
+            {csvPreview.worldsToCreate.length > 0 && <p>Mundos que serão criados na importação: {csvPreview.worldsToCreate.join(", ")}</p>}
+            {csvPreview.warnings.map((issue, index) => <p key={`w-${index}`} className="text-amber-300">Aviso · {issue.file}, linha {issue.line}: {issue.message}</p>)}
+            {csvPreview.errors.map((issue, index) => <p key={`e-${index}`} className="text-red-300">Erro · {issue.file}, linha {issue.line}: {issue.message}</p>)}
+            {!csvPreview.errors.length && <p className="text-emerald-300">Prévia válida. Nada foi salvo.</p>}
+          </section>}
         </div>
       </MillieModal>
     </main>

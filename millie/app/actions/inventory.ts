@@ -106,7 +106,7 @@ export async function getItemsByActiveCampaign() {
   const membership = await getActiveMembership(session.user.id)
   if (!membership) return []
   const items = await prisma.inventoryItem.findMany({
-    where: { campaignId: membership.campaignId, isDraft: false },
+    where: { campaignId: membership.campaignId, catalogItem: { isDraft: false } },
     include: { catalogItem: true },
   })
   const visible = membership.role === 'MASTER' ? items : items.filter((item) => !(item.catalogItem?.isLocked ?? item.isLocked))
@@ -563,10 +563,19 @@ export async function getItemBySlug(slug: string) {
   if (!membership) return null
 
   const row = await prisma.inventoryItem.findFirst({
-    where: { slug, campaignId: membership.campaignId, isDraft: false },
-    include: { chapters: { orderBy: { order: 'asc' } }, catalogItem: true },
+    where: {
+      campaignId: membership.campaignId,
+      OR: [
+        { slug, catalogItem: { isDraft: false } },
+        { catalogItem: { slug, isDraft: false } },
+      ],
+    },
+    include: {
+      chapters: { orderBy: { order: 'asc' } },
+      catalogItem: { include: { chapters: { orderBy: { order: 'asc' } } } },
+    },
   })
-  const item = row ? flattenCatalogItem(row) : null
+  const item = row ? { ...flattenCatalogItem(row), chapters: row.catalogItem?.chapters ?? row.chapters } : null
   if (!item || (membership.role !== 'MASTER' && item.isLocked)) return null
   if (item.category === 'equipamento') {
     return { ...item, viewerRole: membership.role }

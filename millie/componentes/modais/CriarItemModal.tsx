@@ -17,7 +17,7 @@ import { useToast } from "@/componentes/ui/ToastProvider";
 
 type Props = { isOpen: boolean; onClose: () => void };
 
-type ItemCategory = "equipamento" | "consumivel" | "material" | "reliquia";
+type ItemCategory = "equipamento" | "consumivel" | "ingrediente" | "material" | "reliquia";
 
 
 type EquipmentEffectDraft = { rule: EquipmentEffectRule; name: string; description: string };
@@ -28,6 +28,7 @@ type EquipmentEffectDraft = { rule: EquipmentEffectRule; name: string; descripti
 const FIELDS: Record<ItemCategory, { forgedBy: boolean; effect: boolean; origin: boolean }> = {
   equipamento: { forgedBy: true,  effect: true,  origin: false },
   consumivel:  { forgedBy: false, effect: true,  origin: true  },
+  ingrediente: { forgedBy: false, effect: true,  origin: true  },
   material:    { forgedBy: false, effect: false, origin: true  },
   reliquia:    { forgedBy: false, effect: true,  origin: true  },
 };
@@ -41,6 +42,7 @@ export default function CriarItemModal({ isOpen, onClose }: Props) {
   const [name,     setName]     = useState("");
   const [rarity,   setRarity]   = useState<InventoryRarity>("comum");
   const [quantity, setQuantity] = useState("1");
+  const [price, setPrice] = useState("0");
   const [worldSlug,setWorldSlug]= useState("");
   const [image,    setImage]    = useState("");
   const [forgedBy, setForgedBy] = useState("");
@@ -56,7 +58,7 @@ export default function CriarItemModal({ isOpen, onClose }: Props) {
 
   function reset() {
     setCategory("equipamento"); setName(""); setRarity("comum");
-    setQuantity("1"); setWorldSlug(""); setImage("");
+    setQuantity("1"); setPrice("0"); setWorldSlug(""); setImage("");
     setForgedBy(""); setEffect(""); setOrigin(""); setConsumableType("cura_pv"); setEquipmentType("arma"); setEquipmentSubtype("corpo_a_corpo");
     setEquipmentEffects([]); setCustomEffectName(""); setCustomEffectDescription(""); setError("");
   }
@@ -103,6 +105,7 @@ export default function CriarItemModal({ isOpen, onClose }: Props) {
           category,
           rarity,
           quantity:  Number(quantity),
+          price: Number(price),
           worldSlug: worldSlug || undefined,
           image:     image     || undefined,
           forgedBy:  forgedBy  || undefined,
@@ -172,6 +175,8 @@ export default function CriarItemModal({ isOpen, onClose }: Props) {
             onChange={(e) => setQuantity(e.target.value)}
           />
         </div>
+
+        <MillieInput label="Preço em Estilhaços" type="number" min={0} value={price} onChange={(event) => setPrice(event.target.value)} />
 
         <MillieInput
           label="Mundo de Origem"

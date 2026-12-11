@@ -1,6 +1,7 @@
 export type InventoryCategory =
   | "equipamento"
   | "consumivel"
+  | "ingrediente"
   | "material"
   | "reliquia"
   | "livro"
@@ -92,6 +93,7 @@ interface BaseInventoryItem {
   category: InventoryCategory;
   rarity: InventoryRarity;
   quantity: number;
+  price?: number;
   image?: string;
   worldSlug: string;
   isLocked?: boolean;
@@ -122,6 +124,12 @@ interface MaterialItem extends BaseInventoryItem {
   effect?: string;
 }
 
+interface IngredientItem extends BaseInventoryItem {
+  category: "ingrediente";
+  origin?: string;
+  effect?: string;
+}
+
 interface RelicItem extends BaseInventoryItem {
   category: "reliquia";
   origin: string;
@@ -138,6 +146,7 @@ interface OtherItem extends BaseInventoryItem {
 export type InventoryItem =
   | EquipmentItem
   | ConsumableItem
+  | IngredientItem
   | MaterialItem
   | RelicItem
   | BookItem

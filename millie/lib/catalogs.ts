@@ -7,10 +7,10 @@ export const CHARACTER_CATEGORIES: { value: CharacterCategory; label: string }[]
 ];
 export const INVENTORY_CATEGORIES: { value: InventoryCategory; label: string }[] = [
   { value: "equipamento", label: "Equipamento" }, { value: "consumivel", label: "Consumível" },
-  { value: "material", label: "Material" }, { value: "reliquia", label: "Artefato" },
+  { value: "ingrediente", label: "Ingrediente" }, { value: "material", label: "Material" }, { value: "reliquia", label: "Artefato" },
   { value: "livro", label: "Livro" }, { value: "outro", label: "Outro" },
 ];
-export const CREATABLE_ITEM_CATEGORIES = INVENTORY_CATEGORIES.filter(({ value }) => ["equipamento", "consumivel", "material", "reliquia"].includes(value));
+export const CREATABLE_ITEM_CATEGORIES = INVENTORY_CATEGORIES.filter(({ value }) => ["equipamento", "consumivel", "ingrediente", "material", "reliquia"].includes(value));
 export const INVENTORY_RARITIES: { value: InventoryRarity; label: string }[] = [
   { value: "comum", label: "Comum" }, { value: "incomum", label: "Incomum" },
   { value: "raro", label: "Raro" }, { value: "epico", label: "Épico" },

@@ -105,11 +105,12 @@ export default function InventoryCard({ item, onAssign }: InventoryCardProps) {
         successMessage="Item excluído com sucesso."
       />
 
-      <EditarItemModal
-        isOpen={editOpen}
+      {editOpen && <EditarItemModal
+        key={item.id}
+        isOpen
         onClose={() => setEditOpen(false)}
-        item={{ id: item.id, name: item.name, quantity: item.quantity, image: item.image }}
-      />
+        item={item}
+      />}
     </div>
   );
 }

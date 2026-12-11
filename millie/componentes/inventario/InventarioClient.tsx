@@ -15,6 +15,7 @@ type Item = {
   category: string
   rarity: string
   quantity: number
+  price?: number
   isLocked: boolean
   image: string | null
   effect: string | null
@@ -53,6 +54,7 @@ export default function InventarioClient({ items, isMaster, hasCampaign, playerC
     name: item.name,
     rarity: item.rarity as InventoryRarity,
     quantity: item.quantity,
+    price: item.price ?? 0,
     image: item.image ?? undefined,
     worldSlug: item.worldSlug ?? '',
     isLocked: item.isLocked,
@@ -90,6 +92,9 @@ export default function InventarioClient({ items, isMaster, hasCampaign, playerC
   }
   if (item.category === 'consumivel') {
     return { ...base, category: 'consumivel' as const, origin: item.origin ?? '', effect: item.effect ?? '', consumableType: (item.consumableType ?? undefined) as ConsumableType | undefined }
+  }
+  if (item.category === 'ingrediente') {
+    return { ...base, category: 'ingrediente' as const, origin: item.origin ?? '', effect: item.effect ?? undefined }
   }
   if (item.category === 'material') {
     return { ...base, category: 'material' as const, origin: item.origin ?? '', effect: item.effect ?? undefined }

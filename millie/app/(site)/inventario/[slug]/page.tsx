@@ -19,6 +19,7 @@ export default async function InventoryDetailsPage({ params }: Props) {
     name: raw.name,
     rarity: raw.rarity as InventoryRarity,
     quantity: raw.quantity,
+    price: (raw as typeof raw & { price?: number }).price ?? 0,
     image: raw.image ?? undefined,
     worldSlug: raw.worldSlug ?? '',
     isLocked: raw.isLocked,
@@ -57,6 +58,8 @@ export default async function InventoryDetailsPage({ params }: Props) {
     }
   } else if (cat === 'consumivel') {
     item = { ...base, category: 'consumivel', origin: raw.origin ?? '', effect: raw.effect ?? '', consumableType: (detail.consumableType ?? undefined) as ConsumableType | undefined }
+  } else if (cat === 'ingrediente') {
+    item = { ...base, category: 'ingrediente', origin: raw.origin ?? '', effect: raw.effect ?? undefined }
   } else if (cat === 'material') {
     item = { ...base, category: 'material', origin: raw.origin ?? '', effect: raw.effect ?? undefined }
   } else if (cat === 'reliquia') {

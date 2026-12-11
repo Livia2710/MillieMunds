@@ -12,7 +12,7 @@ import { sanitizeChapterRecord, validateChapterList } from '@/lib/utils/chapters
 import { calcInventoryCapacity } from '@/lib/utils/inventory'
 import { getEquipmentMaxDurability, getEquipmentPrice, getEquipmentPropertyLimit } from '@/lib/utils/equipment'
 import { NATIVE_EQUIPMENT_EFFECTS, type EquipmentEffectRecord, type EquipmentEffectRule, type EquipmentSubtype } from '@/lib/types/inventory'
-import type { Prisma } from '@/lib/generated/prisma'
+import { Prisma } from '@/lib/generated/prisma'
 
 type Tx = Prisma.TransactionClient
 
@@ -23,8 +23,43 @@ async function assertRoom(tx: Tx, campaignId: string, characterId: string) {
   const capacity = calcInventoryCapacity(c)
   if (used >= capacity) throw new Error(`Inventário cheio (${used}/${capacity}). Marque "forçar entrega" para ignorar o limite.`)
 }
-const ITEM_CATEGORIES = ['equipamento', 'consumivel', 'material', 'reliquia', 'livro', 'outro'] as const
+const ITEM_CATEGORIES = ['equipamento', 'consumivel', 'ingrediente', 'material', 'reliquia', 'livro', 'outro'] as const
 const ITEM_RARITIES = ['comum', 'incomum', 'raro', 'epico', 'lendario', 'mitico'] as const
+
+type InventoryItemWithCatalog = Prisma.InventoryItemGetPayload<{ include: { catalogItem: true } }>
+
+function flattenCatalogItem<T extends InventoryItemWithCatalog>(item: T) {
+  const { catalogItem, ...instance } = item
+  if (!catalogItem) return { ...instance, price: 0 }
+  return {
+    ...instance,
+    catalogItemId: catalogItem.id,
+    name: catalogItem.name,
+    category: catalogItem.category,
+    rarity: catalogItem.rarity,
+    price: catalogItem.price,
+    image: catalogItem.image,
+    worldSlug: catalogItem.worldSlug,
+    isLocked: catalogItem.isLocked,
+    isDraft: catalogItem.isDraft,
+    forgedBy: catalogItem.forgedBy,
+    effect: catalogItem.effect,
+    equipmentType: catalogItem.equipmentType,
+    equipmentSubtype: catalogItem.equipmentSubtype,
+    equipmentEffects: catalogItem.equipmentEffects,
+    equipmentMaxDurability: catalogItem.equipmentMaxDurability,
+    origin: catalogItem.origin,
+    consumableType: catalogItem.consumableType,
+    author: catalogItem.author,
+    coverType: catalogItem.coverType,
+    coverColor: catalogItem.coverColor,
+    coverImage: catalogItem.coverImage,
+    pageColor: catalogItem.pageColor,
+    pageTexture: catalogItem.pageTexture,
+    pageHeader: catalogItem.pageHeader,
+    pageFooter: catalogItem.pageFooter,
+  }
+}
 
 function validateEquipmentConfiguration(typeValue: unknown, subtypeValue: unknown, rarity: (typeof ITEM_RARITIES)[number], effectsValue: unknown) {
   const equipmentType = oneOf(typeValue, 'Tipo de equipamento', ['arma', 'armadura', 'escudo', 'outro'] as const)
@@ -72,8 +107,13 @@ export async function getItemsByActiveCampaign() {
   if (!membership) return []
   const items = await prisma.inventoryItem.findMany({
     where: { campaignId: membership.campaignId, isDraft: false },
+    include: { catalogItem: true },
   })
-  return membership.role === 'MASTER' ? items.map((item) => item.category === 'livro' ? { ...item, chapters: [] } : item) : items.filter((item) => !item.isLocked).map((item) => item.category === 'livro' ? { ...item, chapters: [] } : item)
+  const visible = membership.role === 'MASTER' ? items : items.filter((item) => !(item.catalogItem?.isLocked ?? item.isLocked))
+  return visible.map((row) => {
+    const item = flattenCatalogItem(row)
+    return item.category === 'livro' ? { ...item, chapters: [] } : item
+  })
 }
 
 export async function unlockItem(itemId: string) {
@@ -88,14 +128,14 @@ export async function unlockItem(itemId: string) {
 
   const item = await prisma.inventoryItem.findFirst({
     where: { id: itemId, campaignId: membership.campaignId },
-    select: { id: true },
+    select: { id: true, catalogItemId: true },
   })
   if (!item) throw new Error('Item não encontrado nesta campanha')
 
-  await prisma.inventoryItem.update({
-    where: { id: item.id },
-    data: { isLocked: false }
-  })
+  await prisma.$transaction([
+    prisma.inventoryItem.update({ where: { id: item.id }, data: { isLocked: false } }),
+    prisma.catalogItem.updateMany({ where: { id: item.catalogItemId ?? item.id, campaignId: membership.campaignId }, data: { isLocked: false } }),
+  ])
 
   revalidatePath('/inventario')
 }
@@ -113,7 +153,7 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
 
   const item = await prisma.inventoryItem.findFirst({
     where: { id: itemId, campaignId: membership.campaignId },
-    select: { id: true, name: true, ownerId: true },
+    select: { id: true, catalogItemId: true, name: true, ownerId: true },
   })
   if (!item) throw new Error('Item não encontrado nesta campanha')
 
@@ -137,6 +177,7 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
 
   await prisma.$transaction(async tx => {
     await tx.inventoryItem.update({ where: { id: item.id }, data: { ownerId: characterId, ...(characterId ? { isLocked: false } : {}) } })
+    if (characterId) await tx.catalogItem.updateMany({ where: { id: item.catalogItemId ?? item.id, campaignId: membership.campaignId }, data: { isLocked: false } })
     if (item.ownerId !== characterId) {
       const previousOwner = item.ownerId ? await tx.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true } }) : null
       const notices = []
@@ -212,10 +253,12 @@ export async function transferInventoryItem(itemId: string, characterId: string 
         where: { id: lockedItem.id },
         data: { ownerId: characterId, ...(characterId ? { isLocked: false } : {}) },
       })
+      if (characterId) await tx.catalogItem.updateMany({ where: { id: lockedItem.catalogItemId ?? lockedItem.id, campaignId: membership.campaignId }, data: { isLocked: false } })
     } else {
       await tx.inventoryItem.update({ where: { id: lockedItem.id }, data: { quantity: lockedItem.quantity - quantity } })
       await tx.inventoryItem.create({
       data: {
+        catalogItemId: lockedItem.catalogItemId ?? lockedItem.id,
         name: lockedItem.name,
         slug: `${lockedItem.slug}-${crypto.randomUUID().slice(0, 8)}`,
         category: lockedItem.category,
@@ -228,11 +271,21 @@ export async function transferInventoryItem(itemId: string, characterId: string 
         ownerId: characterId,
         forgedBy: lockedItem.forgedBy,
         effect: lockedItem.effect,
+        equipmentType: lockedItem.equipmentType,
+        equipmentSubtype: lockedItem.equipmentSubtype,
+        equipmentEffects: lockedItem.equipmentEffects as Prisma.InputJsonValue | undefined,
+        equipmentDurability: lockedItem.equipmentDurability,
+        equipmentMaxDurability: lockedItem.equipmentMaxDurability,
         origin: lockedItem.origin,
+        consumableType: lockedItem.consumableType,
         author: lockedItem.author,
         coverType: lockedItem.coverType,
         coverColor: lockedItem.coverColor,
         coverImage: lockedItem.coverImage,
+        pageColor: lockedItem.pageColor,
+        pageTexture: lockedItem.pageTexture,
+        pageHeader: lockedItem.pageHeader,
+        pageFooter: lockedItem.pageFooter,
       },
       })
     }
@@ -295,7 +348,7 @@ export async function transferPlayerInventoryItem(itemId: string, targetCharacte
 
   const result = await prisma.$transaction(async tx => {
     const items = await tx.$queryRaw<Array<{
-      id: string; name: string; slug: string; category: string; rarity: string; quantity: number; image: string | null; worldSlug: string | null;
+      id: string; catalogItemId: string | null; name: string; slug: string; category: string; rarity: string; quantity: number; image: string | null; worldSlug: string | null;
       isLocked: boolean; isDraft: boolean; campaignId: string; ownerId: string | null; equipmentType: string | null; equipmentSubtype: string | null;
       equipmentEffects: unknown; equipmentDurability: number | null; equipmentMaxDurability: number | null;
     }>>`SELECT * FROM "InventoryItem" WHERE "id" = ${itemId} AND "campaignId" = ${membership.campaignId} FOR UPDATE`
@@ -338,10 +391,10 @@ export async function transferPlayerInventoryItem(itemId: string, targetCharacte
       const splitSlug = `${item.slug}-${splitId.slice(0, 8)}`
       await tx.$executeRaw`UPDATE "InventoryItem" SET "quantity" = ${item.quantity - quantity} WHERE "id" = ${item.id}`
       await tx.$executeRaw`INSERT INTO "InventoryItem" (
-        "id","name","slug","category","rarity","quantity","image","worldSlug","isLocked","isDraft","campaignId","ownerId",
+        "id","catalogItemId","name","slug","category","rarity","quantity","image","worldSlug","isLocked","isDraft","campaignId","ownerId",
         "forgedBy","effect","equipmentType","equipmentSubtype","equipmentEffects","equipmentDurability","equipmentMaxDurability",
         "origin","consumableType","author","coverType","coverColor","coverImage","pageColor","pageTexture","pageHeader","pageFooter"
-      ) SELECT ${splitId},"name",${splitSlug},"category","rarity",${quantity},"image","worldSlug","isLocked","isDraft","campaignId",${target.id},
+      ) SELECT ${splitId},COALESCE("catalogItemId","id"),"name",${splitSlug},"category","rarity",${quantity},"image","worldSlug","isLocked","isDraft","campaignId",${target.id},
         "forgedBy","effect","equipmentType","equipmentSubtype","equipmentEffects","equipmentDurability","equipmentMaxDurability",
         "origin","consumableType","author","coverType","coverColor","coverImage","pageColor","pageTexture","pageHeader","pageFooter"
         FROM "InventoryItem" WHERE "id" = ${item.id} AND "campaignId" = ${membership.campaignId}`
@@ -389,6 +442,7 @@ export async function createInventoryItem(data: {
   category: string
   rarity: string
   quantity: number
+  price?: number
   worldSlug?: string
   origin?: string
   effect?: string
@@ -417,6 +471,7 @@ export async function createInventoryItem(data: {
   const category = oneOf(data.category, 'Categoria do item', ITEM_CATEGORIES)
   const rarity = oneOf(data.rarity, 'Raridade do item', ITEM_RARITIES)
   const quantity = validatedInteger(data.quantity, 'Quantidade', 1, 1_000_000)
+  const price = validatedInteger(data.price ?? 0, 'Preço', 0, 1_000_000_000)
   const equipment = category === 'equipamento'
     ? validateEquipmentConfiguration(data.equipmentType, data.equipmentSubtype, rarity, data.equipmentEffects)
     : null
@@ -432,13 +487,13 @@ export async function createInventoryItem(data: {
   if (!slug) throw new Error('O nome precisa conter letras ou números')
 
   const itemId = await prisma.$transaction(async (tx) => {
-    const item = await tx.inventoryItem.create({
-    data: {
+    const catalog = await tx.catalogItem.create({
+      data: {
       name,
       slug,
       category,
       rarity,
-      quantity,
+      price,
       worldSlug,
       origin: data.origin === undefined ? undefined : validatedText(data.origin, 'Origem', { max: 500 }),
       effect: effectText,
@@ -449,20 +504,46 @@ export async function createInventoryItem(data: {
       image: data.image === undefined ? undefined : validateImageUrl(data.image, 'Imagem'),
       coverImage: data.coverImage === undefined ? undefined : validateImageUrl(data.coverImage, 'Imagem da capa'),
       campaignId: membership.campaignId,
-      chapters: chapters
-        ? {
-            create: chapters.map((chapter, i) => ({ ...chapter, order: i })),
-          }
-        : undefined,
+      equipmentType: equipment?.equipmentType,
+      equipmentSubtype: equipment?.equipmentSubtype,
+      equipmentEffects: equipment?.equipmentEffects as Prisma.InputJsonValue | undefined,
+      equipmentMaxDurability: equipment ? getEquipmentMaxDurability(rarity) : undefined,
+      consumableType,
+      isDraft: data.isDraft ?? false,
     },
-    select: { id: true },
     })
-    if (equipment) {
-      const maxDurability = getEquipmentMaxDurability(rarity)
-      await tx.$executeRaw`UPDATE "InventoryItem" SET "equipmentType" = ${equipment.equipmentType}, "equipmentSubtype" = ${equipment.equipmentSubtype}, "equipmentEffects" = ${JSON.stringify(equipment.equipmentEffects)}::jsonb, "equipmentDurability" = ${maxDurability}, "equipmentMaxDurability" = ${maxDurability} WHERE "id" = ${item.id}`
-    }
-    if (consumableType) await tx.$executeRaw`UPDATE "InventoryItem" SET "consumableType" = ${consumableType} WHERE "id" = ${item.id}`
-    if (data.isDraft) await tx.$executeRaw`UPDATE \"InventoryItem\" SET \"isDraft\" = true WHERE \"id\" = ${item.id}`
+    const instanceSlug = `${slug}-${randomUUID().slice(0, 8)}`
+    const item = await tx.inventoryItem.create({
+      data: {
+        catalogItemId: catalog.id,
+        name,
+        slug: instanceSlug,
+        category,
+        rarity,
+        quantity,
+        image: data.image === undefined ? undefined : validateImageUrl(data.image, 'Imagem'),
+        worldSlug,
+        isDraft: data.isDraft ?? false,
+        campaignId: membership.campaignId,
+        forgedBy: data.forgedBy === undefined ? undefined : validatedText(data.forgedBy, 'Fabricante', { max: 120 }),
+        effect: effectText,
+        equipmentType: equipment?.equipmentType,
+        equipmentSubtype: equipment?.equipmentSubtype,
+        equipmentEffects: equipment?.equipmentEffects as Prisma.InputJsonValue | undefined,
+        equipmentDurability: equipment ? getEquipmentMaxDurability(rarity) : undefined,
+        equipmentMaxDurability: equipment ? getEquipmentMaxDurability(rarity) : undefined,
+        origin: data.origin === undefined ? undefined : validatedText(data.origin, 'Origem', { max: 500 }),
+        consumableType,
+        author: data.author === undefined ? undefined : validatedText(data.author, 'Autor', { max: 120 }),
+        coverType: data.coverType === undefined ? undefined : oneOf(data.coverType, 'Tipo de capa', ['color', 'image'] as const),
+        coverColor: data.coverColor === undefined ? undefined : validatedText(data.coverColor, 'Cor da capa', { max: 40 }),
+        coverImage: data.coverImage === undefined ? undefined : validateImageUrl(data.coverImage, 'Imagem da capa'),
+      },
+      select: { id: true },
+    })
+    if (chapters?.length) await tx.itemChapter.createMany({
+      data: chapters.map((chapter, order) => ({ ...chapter, order, itemId: item.id, catalogItemId: catalog.id })),
+    })
     return item.id
   })
   revalidatePath('/inventario')
@@ -477,10 +558,11 @@ export async function getItemBySlug(slug: string) {
   const membership = await getActiveMembership(session.user.id)
   if (!membership) return null
 
-  const item = await prisma.inventoryItem.findFirst({
+  const row = await prisma.inventoryItem.findFirst({
     where: { slug, campaignId: membership.campaignId, isDraft: false },
-    include: { chapters: { orderBy: { order: 'asc' } } },
+    include: { chapters: { orderBy: { order: 'asc' } }, catalogItem: true },
   })
+  const item = row ? flattenCatalogItem(row) : null
   if (!item || (membership.role !== 'MASTER' && item.isLocked)) return null
   if (item.category === 'equipamento') {
     return { ...item, viewerRole: membership.role }
@@ -601,13 +683,20 @@ export async function deleteInventoryItem(itemId: string) {
 
   const item = await prisma.inventoryItem.findFirst({
     where: { id: itemId, campaignId: membership.campaignId },
-    select: { id: true },
+    select: { id: true, catalogItemId: true },
   })
   if (!item) throw new Error('Item não encontrado nesta campanha')
 
-  // ItemChapter não tem onDelete: Cascade no schema — remove manualmente antes
-  await prisma.itemChapter.deleteMany({ where: { itemId } })
-  await prisma.inventoryItem.delete({ where: { id: item.id } })
+  const catalogItemId = item.catalogItemId ?? item.id
+  await prisma.$transaction(async tx => {
+    await tx.itemChapter.deleteMany({ where: { itemId } })
+    await tx.inventoryItem.delete({ where: { id: item.id } })
+    const remainingInstances = await tx.inventoryItem.count({ where: { catalogItemId, campaignId: membership.campaignId } })
+    if (!remainingInstances) {
+      await tx.itemChapter.deleteMany({ where: { catalogItemId } })
+      await tx.catalogItem.deleteMany({ where: { id: catalogItemId, campaignId: membership.campaignId } })
+    }
+  })
 
   revalidatePath('/inventario')
   revalidatePath('/mestre')
@@ -617,7 +706,11 @@ export async function deleteInventoryItem(itemId: string) {
 // Edição de superfície: nome, quantidade e imagem.
 export async function updateInventoryItem(
   itemId: string,
-  data: { name: string; quantity: number; image?: string }
+  data: {
+    name: string; quantity: number; image?: string; category?: string; rarity?: string; price?: number
+    worldSlug?: string; origin?: string; effect?: string; forgedBy?: string; consumableType?: string
+    equipmentType?: unknown; equipmentSubtype?: unknown; equipmentEffects?: unknown
+  }
 ) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
@@ -630,16 +723,78 @@ export async function updateInventoryItem(
 
   const item = await prisma.inventoryItem.findFirst({
     where: { id: itemId, campaignId: membership.campaignId },
-    select: { id: true },
+    select: { id: true, catalogItemId: true, category: true, rarity: true, equipmentDurability: true },
   })
   if (!item) throw new Error('Item não encontrado nesta campanha')
   const name = validatedText(data.name, 'Nome do item', { min: 1, max: 120 })
   const quantity = validatedInteger(data.quantity, 'Quantidade', 1, 1_000_000)
-  const image = data.image === undefined ? undefined : validateImageUrl(data.image, 'Imagem')
+  const category = oneOf(data.category ?? item.category, 'Categoria do item', ITEM_CATEGORIES)
+  if ((item.category === 'livro') !== (category === 'livro')) throw new Error('A categoria de livro é gerenciada pelo editor de livros')
+  const rarity = oneOf(data.rarity ?? item.rarity, 'Raridade do item', ITEM_RARITIES)
+  const price = data.price === undefined ? undefined : validatedInteger(data.price, 'Preço', 0, 1_000_000_000)
+  const equipment = category === 'equipamento'
+    ? validateEquipmentConfiguration(data.equipmentType, data.equipmentSubtype, rarity, data.equipmentEffects)
+    : null
+  const consumableType = category === 'consumivel'
+    ? oneOf(data.consumableType ?? 'outro', 'Tipo de consumível', ['cura_pv', 'cura_pm', 'outro'] as const)
+    : null
+  const image = data.image === undefined ? undefined : validateImageUrl(data.image, 'Imagem') ?? null
+  const worldSlug = data.worldSlug === undefined ? undefined : validatedText(data.worldSlug, 'Mundo', { max: 120 }) || null
+  const origin = data.origin === undefined ? undefined : validatedText(data.origin, 'Origem', { max: 500 }) || null
+  const forgedBy = data.forgedBy === undefined ? undefined : validatedText(data.forgedBy, 'Fabricante', { max: 120 }) || null
+  const effect = equipment
+    ? equipment.equipmentEffects.map(effect => `${effect.name}: ${effect.description}`).join('\n').slice(0, 2_000)
+    : data.effect === undefined ? undefined : validatedText(data.effect, 'Descrição', { max: 2_000 }) || null
+  const catalogItemId = item.catalogItemId ?? item.id
 
-  await prisma.inventoryItem.update({
-    where: { id: item.id },
-    data: { name, quantity, image },
+  await prisma.$transaction(async tx => {
+    const existingCatalog = await tx.catalogItem.findFirst({ where: { id: catalogItemId, campaignId: membership.campaignId }, select: { id: true, price: true } })
+    if (!existingCatalog) throw new Error('Definição do catálogo não encontrada nesta campanha')
+    const maxDurability = equipment ? getEquipmentMaxDurability(rarity) : null
+    const currentDurability = maxDurability === null
+      ? null
+      : Math.min(item.equipmentDurability ?? maxDurability, maxDurability)
+    const sharedData = {
+      name,
+      category,
+      rarity,
+      price: price ?? existingCatalog.price,
+      image,
+      worldSlug,
+      origin,
+      effect,
+      forgedBy,
+      equipmentType: equipment?.equipmentType ?? null,
+      equipmentSubtype: equipment?.equipmentSubtype ?? null,
+      equipmentEffects: equipment ? equipment.equipmentEffects as Prisma.InputJsonValue : Prisma.DbNull,
+      equipmentMaxDurability: maxDurability,
+      consumableType,
+    }
+    await tx.catalogItem.update({
+      where: { id: existingCatalog.id },
+      data: sharedData,
+    })
+    await tx.inventoryItem.update({
+      where: { id: item.id },
+      data: {
+        catalogItemId: existingCatalog.id,
+        name,
+        category,
+        rarity,
+        quantity,
+        image,
+        worldSlug,
+        origin,
+        effect,
+        forgedBy,
+        equipmentType: equipment?.equipmentType ?? null,
+        equipmentSubtype: equipment?.equipmentSubtype ?? null,
+        equipmentEffects: equipment ? equipment.equipmentEffects as Prisma.InputJsonValue : Prisma.DbNull,
+        equipmentDurability: currentDurability,
+        equipmentMaxDurability: maxDurability,
+        consumableType,
+      },
+    })
   })
 
   revalidatePath('/inventario')

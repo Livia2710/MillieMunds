@@ -23,7 +23,7 @@ const equipmentSubtypeLabels: Record<string, string> = { corpo_a_corpo: 'Corpo a
 
 const rarityCrests = RARITY_ICON_PATHS;
 const categoryLabels: Record<string, string> = {
-  equipamento: "Equipamento", consumivel: "Consumível", material: "Material",
+  equipamento: "Equipamento", consumivel: "Consumível", ingrediente: "Ingrediente", material: "Material",
   reliquia: "Artefato", livro: "Livro", outro: "Outro",
 };
 function potionEffect(rarity: string, type: 'cura_pv' | 'cura_pm') {
@@ -39,7 +39,6 @@ function getSpecificFields(item: RegularInventoryItem): DetailField[] {
       return [
         { label: "Tipo", value: equipmentTypeLabels[item.equipmentType ?? ""] ?? "Não definido" },
         ...(item.equipmentSubtype ? [{ label: "Subtipo", value: equipmentSubtypeLabels[item.equipmentSubtype] ?? item.equipmentSubtype }] : []),
-        { label: "Preço base", currencyAmount: getEquipmentPrice(item.rarity, item.equipmentSubtype) },
         { label: "Forjado por", value: item.forgedBy },
         { label: "Efeitos", value: item.equipmentEffects?.length
           ? item.equipmentEffects.map(effect => `${effect.name}${effect.rule === 'custom' ? ' · personalizado' : ' · propriedade nativa'}\n${effect.description}`).join("\n\n")
@@ -50,7 +49,6 @@ function getSpecificFields(item: RegularInventoryItem): DetailField[] {
     case "reliquia":
       return [
         { label: "Origem", value: item.origin },
-        ...(item.category === 'consumivel' ? [{ label: "Preço base", currencyAmount: getPotionPrice(item.rarity) }] : []),
         { label: "Efeito", value: item.category === 'consumivel' && item.consumableType && item.consumableType !== 'outro' ? potionEffect(item.rarity, item.consumableType) : item.effect },
       ];
 
@@ -58,6 +56,12 @@ function getSpecificFields(item: RegularInventoryItem): DetailField[] {
       return [
         { label: "Origem", value: item.origin },
         { label: "Efeito", value: item.effect ?? "Nenhum efeito conhecido" },
+      ];
+
+    case "ingrediente":
+      return [
+        { label: "Origem", value: item.origin ?? "Origem desconhecida" },
+        { label: "Descrição", value: item.effect ?? "Nenhuma descrição cadastrada" },
       ];
 
     case "outro":
@@ -71,6 +75,10 @@ function getSpecificFields(item: RegularInventoryItem): DetailField[] {
 export default function InventoryItemDetails({ item, isMaster = false, canUseConsumable = false }: InventoryItemDetailsProps) {
 
   const fields = getSpecificFields(item);
+  const price = item.price && item.price > 0
+    ? item.price
+    : item.category === "equipamento" ? getEquipmentPrice(item.rarity, item.equipmentSubtype)
+      : item.category === "consumivel" ? getPotionPrice(item.rarity) : 0;
 
   return (
     <main className=" min-h-screen  bg-roxo-escuro  px-5 py-8 text-bege-medio md:px-16 md:py-1 ">
@@ -137,6 +145,8 @@ export default function InventoryItemDetails({ item, isMaster = false, canUseCon
               label="Mundo"
               value={item.worldSlug}
             />
+
+            <DetailLine label="Preço" currencyAmount={price} />
 
             {fields.map((field)=>(
               <DetailLine

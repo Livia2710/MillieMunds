@@ -14,7 +14,14 @@ function formatCharacter<T extends {
   id: string; name: string; race: { name: string; isCorrupted: boolean }; element: string; level: number; birthRank: BaseRank; rankLosses: number;
   category: string; agilidade: number; inteligencia: number; forca: number; vigor: number; sorte: number;
   pv: number; pvMax: number; pm: number; pmMax: number;
-}, I extends { ownerId: string | null }>(char: T, campaignItems: I[], currency = 100): ProfileCharacter {
+}, I extends { id: string; ownerId: string | null }>(char: T, campaignItems: I[], currency = 100): ProfileCharacter {
+  const inventory = campaignItems
+    .filter((item) => item.ownerId === char.id)
+    .map((item) => {
+      const catalogItem = (item as I & { catalogItem?: Record<string, unknown> | null }).catalogItem
+      if (!catalogItem) return item
+      return { ...item, ...catalogItem, id: item.id, ownerId: item.ownerId, quantity: (item as I & { quantity?: number }).quantity, equipmentDurability: (item as I & { equipmentDurability?: number | null }).equipmentDurability }
+    })
   return {
     ...char,
     race: char.race.name,
@@ -33,7 +40,7 @@ function formatCharacter<T extends {
     pm:    char.pm,
     pmMax: char.pmMax,
     currency,
-    inventory: campaignItems.filter((i) => i.ownerId === char.id),
+    inventory,
   } as unknown as ProfileCharacter
 }
 
@@ -64,7 +71,8 @@ export async function getCharactersByActiveCampaign() {
 
   const ownIds = ownCharacters.map((character) => character.id)
   const items = await prisma.inventoryItem.findMany({
-    where: { campaignId: membership.campaignId, ...(isMaster ? {} : { ownerId: { in: ownIds }, isLocked: false }) },
+    where: { campaignId: membership.campaignId, ...(isMaster ? {} : { ownerId: { in: ownIds }, catalogItem: { isLocked: false } }) },
+    include: { catalogItem: true },
   })
   const fullCharacters = isMaster
     ? await prisma.character.findMany({ where: { campaignId: membership.campaignId }, include: { race: true, skills: true } })
@@ -122,7 +130,7 @@ export async function getCharacterById(id: string) {
     include: {
       race: true,
       skills: true,
-      campaign: { include: { items: true } },
+      campaign: { include: { items: { include: { catalogItem: true } } } },
     },
   })
 
@@ -148,11 +156,11 @@ export async function getMyCharacter() {
     include: {
       race: true,
       skills: true,
-      campaign: { include: { items: true } },
+      campaign: { include: { items: { include: { catalogItem: true } } } },
     },
   })
 
   if (!char) return null
-  return formatCharacter(char, char.campaign.items.filter((item) => !item.isLocked), char.currency ?? 100)
+  return formatCharacter(char, char.campaign.items.filter((item) => !item.catalogItem?.isLocked), char.currency ?? 100)
 }
 

@@ -74,11 +74,18 @@ export async function getSystemTestContext() {
       select: { id: true, name: true, agilidade: true, inteligencia: true, forca: true, vigor: true, sorte: true, level: true, pv: true, pvMax: true, birthRank: true, rankLosses: true, conditions: { where: { removedAt: null }, select: { type: true } }, race: { select: { isCorrupted: true } } },
     orderBy: { name: 'asc' },
   })
-  const equipment = characters.length ? (await Promise.all(characters.map(character => prisma.inventoryItem.findMany({
-    where: { campaignId: membership.campaignId, category: 'equipamento', ownerId: character.id, ...(membership.role === 'PLAYER' ? { isLocked: false } : {}) },
-    select: { id: true, name: true, ownerId: true, equipmentType: true, equipmentSubtype: true, rarity: true, equipmentDurability: true, equipmentMaxDurability: true, equipmentEffects: true },
-    orderBy: { name: 'asc' },
-  })))).flat() : []
+  const equipment = characters.length ? await prisma.inventoryItem.findMany({
+    where: {
+      campaignId: membership.campaignId,
+      ownerId: { in: characters.map(character => character.id) },
+      catalogItem: { category: 'equipamento', ...(membership.role === 'PLAYER' ? { isLocked: false } : {}) },
+    },
+    select: {
+      id: true, ownerId: true, equipmentDurability: true,
+      catalogItem: { select: { name: true, rarity: true, equipmentType: true, equipmentSubtype: true, equipmentMaxDurability: true, equipmentEffects: true } },
+    },
+    orderBy: { catalogItem: { name: 'asc' } },
+  }) : []
   return { role: membership.role, characters: characters.map(character => {
     const rank = calcCurrentRank(character.level, character.birthRank, character.race.isCorrupted, character.rankLosses)
     const attributeMax = getRankMax(rank)
@@ -90,15 +97,15 @@ export async function getSystemTestContext() {
       sorte: Math.min(character.sorte, attributeMax),
     }
     const regressionRisk = calcRankPenalty(rank, Object.values(effectiveStats).reduce((sum, value) => sum + value, 0)).regressionRisk
-    const characterEquipment = equipment.filter(item => item.ownerId === character.id).map(item => ({
+    const characterEquipment = equipment.filter(item => item.ownerId === character.id && item.catalogItem).map(item => ({
       id: item.id,
-      name: item.name,
-      type: item.equipmentType as EquipmentType | null,
-      subtype: item.equipmentSubtype,
-      rarity: item.rarity,
+      name: item.catalogItem!.name,
+      type: item.catalogItem!.equipmentType as EquipmentType | null,
+      subtype: item.catalogItem!.equipmentSubtype,
+      rarity: item.catalogItem!.rarity,
       durability: item.equipmentDurability,
-      maxDurability: item.equipmentMaxDurability,
-      effects: Array.isArray(item.equipmentEffects) ? item.equipmentEffects as EquipmentEffectRecord[] : [],
+      maxDurability: item.catalogItem!.equipmentMaxDurability,
+      effects: Array.isArray(item.catalogItem!.equipmentEffects) ? item.catalogItem!.equipmentEffects as EquipmentEffectRecord[] : [],
     }))
     return { id: character.id, name: character.name, ...effectiveStats, level: character.level, pv: character.pv, pvMax: character.pvMax, conditions: character.conditions.map(condition => condition.type), rank, regressionRisk, canLoseRank: !character.race.isCorrupted && rank !== 'D', equipment: characterEquipment }
   }) }
@@ -159,9 +166,9 @@ export async function performSystemTest(data: { characterId: string; attribute: 
     let shieldBonus = 0
     if (data.shieldItemId) {
       if (data.attribute !== 'vigor') throw new Error('O bônus de escudo só vale no teste de bloqueio com Vigor')
-      const shield = await tx.inventoryItem.findFirst({ where: { id: data.shieldItemId, campaignId: membership.campaignId, ownerId: current.id, category: 'equipamento', equipmentType: 'escudo' }, select: { rarity: true, equipmentDurability: true } })
-      if (!shield) throw new Error('O escudo selecionado não pertence a este personagem')
-      shieldBonus = getShieldBlockBonus(shield.rarity, shield.equipmentDurability === 0)
+      const shield = await tx.inventoryItem.findFirst({ where: { id: data.shieldItemId, campaignId: membership.campaignId, ownerId: current.id, catalogItem: { category: 'equipamento', equipmentType: 'escudo' } }, select: { equipmentDurability: true, catalogItem: { select: { rarity: true } } } })
+      if (!shield?.catalogItem) throw new Error('O escudo selecionado não pertence a este personagem')
+      shieldBonus = getShieldBlockBonus(shield.catalogItem.rarity, shield.equipmentDurability === 0)
     }
     const effectiveScore = Math.max(1, chosen.adjustedScore + shieldBonus)
     let opponent: { id: string; name: string; level: number } | null = null
@@ -257,7 +264,7 @@ export async function applyCombatDamage(data: {
     await tx.character.update({ where: { id: target.id }, data: { pv } })
 
     const wearItem = async (itemId: string, ownerId: string, type: 'arma' | 'armadura') => {
-      const items = await tx.$queryRaw<Array<{ id: string; equipmentDurability: number | null; equipmentMaxDurability: number | null }>>`SELECT "id", "equipmentDurability", "equipmentMaxDurability" FROM "InventoryItem" WHERE "id" = ${itemId} AND "campaignId" = ${membership.campaignId} AND "ownerId" = ${ownerId} AND "category" = 'equipamento' AND "equipmentType" = ${type} FOR UPDATE`
+      const items = await tx.$queryRaw<Array<{ id: string; equipmentDurability: number | null; equipmentMaxDurability: number | null }>>`SELECT i."id", i."equipmentDurability", c."equipmentMaxDurability" FROM "InventoryItem" i JOIN "CatalogItem" c ON c."id" = i."catalogItemId" AND c."campaignId" = i."campaignId" WHERE i."id" = ${itemId} AND i."campaignId" = ${membership.campaignId} AND i."ownerId" = ${ownerId} AND c."category" = 'equipamento' AND c."equipmentType" = ${type} FOR UPDATE OF i`
       const item = items[0]
       if (!item) throw new Error(`O item selecionado não é uma ${type} equipada pelo personagem esperado`)
       if (item.equipmentDurability === null) return null

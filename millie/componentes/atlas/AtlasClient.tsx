@@ -31,6 +31,7 @@ import {
 import AtlasCosmicMap from "@/componentes/atlas/AtlasCosmicMap";
 import AtlasSidebar from "@/componentes/atlas/AtlasSidebar";
 import AtlasLibraryView from "@/componentes/atlas/AtlasLibraryView";
+import { ATLAS_CSV_FILES, atlasCsvTemplate, type AtlasCsvFileKey } from "@/lib/atlas-csv-format";
 
 type Skill = {
   id: string;
@@ -170,6 +171,7 @@ export default function AtlasClient({ data }: { data: Data }) {
   const [form, setForm] = useState<Form>(EMPTY);
   const [editing, setEditing] = useState(false);
   const [skillOpen, setSkillOpen] = useState(false);
+  const [csvToolsOpen, setCsvToolsOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [atlasTemplates, setAtlasTemplates] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
@@ -354,6 +356,16 @@ export default function AtlasClient({ data }: { data: Data }) {
     });
   }
 
+  function downloadCsvTemplate(key: AtlasCsvFileKey) {
+    const blob = new Blob([atlasCsvTemplate(key)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = ATLAS_CSV_FILES[key].filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   const button =
     "border border-bege-escuro/40 bg-roxo-escuro/40 px-4 py-2 font-title text-xs uppercase tracking-[0.12em] text-bege-claro transition hover:border-bege-medio hover:bg-bege-escuro/10";
   const formVisibility = [
@@ -472,9 +484,10 @@ export default function AtlasClient({ data }: { data: Data }) {
                     }}>Excluir mundo</button>
                   )}
                   {data.isMaster && level === "world" && (
-                    <button className={button} onClick={() => openForm("race")}>
-                      + Raça
-                    </button>
+                    <div className="flex gap-2">
+                      <button className={button} onClick={() => openForm("race")}>+ Raça</button>
+                      <button className={button} onClick={() => setCsvToolsOpen(true)}>CSV</button>
+                    </div>
                   )}
                   {data.isMaster && level === "race" && race && (
                     <button
@@ -901,6 +914,16 @@ export default function AtlasClient({ data }: { data: Data }) {
           initialTargetId={race.id}
         />
       )}
+      <MillieModal isOpen={csvToolsOpen} onClose={() => setCsvToolsOpen(false)} title="Modelos CSV do Atlas">
+        <div className="space-y-3 text-sm text-bege-claro/75">
+          <p>Os arquivos usam cabeçalhos em português e abrem em Excel com separador ponto e vírgula. Listas curtas usam |. Deixe em branco os campos que devem receber o padrão.</p>
+          {(Object.keys(ATLAS_CSV_FILES) as AtlasCsvFileKey[]).map((key) => (
+            <button key={key} className={`${button} w-full text-left`} onClick={() => downloadCsvTemplate(key)}>
+              Baixar {ATLAS_CSV_FILES[key].filename}{key === "evolutions" || key === "stages" ? " (opcional)" : ""}
+            </button>
+          ))}
+        </div>
+      </MillieModal>
     </main>
   );
 }

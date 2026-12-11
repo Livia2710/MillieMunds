@@ -18,11 +18,10 @@ async function main() {
   }
 
   async function criarUniverso(nome: string) {
-    const universo = await prisma.universe.upsert({
-      where: { name: nome },
-      update: {},
-      create: { name: nome },
-    })
+    const existing = await prisma.universe.findFirst({ where: { name: nome, campaignId: null } })
+    const universo = existing
+      ? await prisma.universe.update({ where: { id: existing.id }, data: {} })
+      : await prisma.universe.create({ data: { name: nome } })
     console.log('✅ Universo criado:', universo.name)
     return universo
   }

@@ -153,9 +153,10 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
 
   const item = await prisma.inventoryItem.findFirst({
     where: { id: itemId, campaignId: membership.campaignId },
-    select: { id: true, catalogItemId: true, name: true, ownerId: true },
+    select: { id: true, catalogItemId: true, name: true, ownerId: true, catalogItem: { select: { name: true } } },
   })
   if (!item) throw new Error('Item não encontrado nesta campanha')
+  const itemName = item.catalogItem?.name ?? item.name
 
   let recipientId: string | null = null
   let recipientCharacterName = ''
@@ -181,11 +182,11 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
     if (item.ownerId !== characterId) {
       const previousOwner = item.ownerId ? await tx.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true } }) : null
       const notices = []
-      if (recipientId) notices.push({ userId: recipientId, preference: 'itensAdicionados' as const, type: 'item_added', title: 'Novo item no inventário', message: `${item.name} foi entregue a ${recipientCharacterName}.`, href: '/inventario' })
-      if (previousOwner?.playerId && previousOwner.playerId !== recipientId) notices.push({ userId: previousOwner.playerId, preference: 'itensAdicionados' as const, type: 'item_removed', title: 'Item retirado do inventário', message: `${item.name} foi retirado de ${previousOwner.name} pelo Mestre.`, href: '/inventario' })
+      if (recipientId) notices.push({ userId: recipientId, preference: 'itensAdicionados' as const, type: 'item_added', title: 'Novo item no inventário', message: `${itemName} foi entregue a ${recipientCharacterName}.`, href: '/inventario' })
+      if (previousOwner?.playerId && previousOwner.playerId !== recipientId) notices.push({ userId: previousOwner.playerId, preference: 'itensAdicionados' as const, type: 'item_removed', title: 'Item retirado do inventário', message: `${itemName} foi retirado de ${previousOwner.name} pelo Mestre.`, href: '/inventario' })
       await createCampaignEvent(tx, {
         campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: characterId ?? previousOwner?.id,
-        type: 'ITEM_TRANSFERRED', summary: `Mestre transferiu ${item.name}${previousOwner ? ` de ${previousOwner.name}` : ''}${characterId ? ` para ${recipientCharacterName}` : ' de volta ao estoque'}.`, notices,
+        type: 'ITEM_TRANSFERRED', summary: `Mestre transferiu ${itemName}${previousOwner ? ` de ${previousOwner.name}` : ''}${characterId ? ` para ${recipientCharacterName}` : ' de volta ao estoque'}.`, notices,
       })
     }
   })
@@ -208,13 +209,14 @@ export async function transferInventoryItem(itemId: string, characterId: string 
 
   const item = await prisma.inventoryItem.findFirst({
     where: { id: itemId, campaignId: membership.campaignId },
-    include: { chapters: true },
+    include: { chapters: true, catalogItem: true },
   })
   if (!item) throw new Error('Item não encontrado nesta campanha')
+  const itemCategory = item.catalogItem?.category ?? item.category
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > item.quantity) {
     throw new Error('Quantidade inválida para transferência')
   }
-  if (item.category === 'livro' && quantity !== item.quantity) {
+  if (itemCategory === 'livro' && quantity !== item.quantity) {
     throw new Error('Livros só podem ser transferidos por inteiro')
   }
 
@@ -237,12 +239,14 @@ export async function transferInventoryItem(itemId: string, characterId: string 
 
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "InventoryItem" WHERE "id" = ${item.id} FOR UPDATE`
-    const lockedItem = await tx.inventoryItem.findFirst({ where: { id: item.id, campaignId: membership.campaignId } })
+    const lockedItem = await tx.inventoryItem.findFirst({ where: { id: item.id, campaignId: membership.campaignId }, include: { catalogItem: true } })
     if (!lockedItem) throw new Error('Item não encontrado nesta campanha')
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > lockedItem.quantity) {
       throw new Error('Quantidade inválida para transferência')
     }
-    if (lockedItem.category === 'livro' && quantity !== lockedItem.quantity) {
+    const lockedName = lockedItem.catalogItem?.name ?? lockedItem.name
+    const lockedCategory = lockedItem.catalogItem?.category ?? lockedItem.category
+    if (lockedCategory === 'livro' && quantity !== lockedItem.quantity) {
       throw new Error('Livros só podem ser transferidos por inteiro')
     }
 
@@ -259,29 +263,29 @@ export async function transferInventoryItem(itemId: string, characterId: string 
       await tx.inventoryItem.create({
       data: {
         catalogItemId: lockedItem.catalogItemId ?? lockedItem.id,
-        name: lockedItem.name,
+        name: lockedName,
         slug: `${lockedItem.slug}-${crypto.randomUUID().slice(0, 8)}`,
-        category: lockedItem.category,
-        rarity: lockedItem.rarity,
+        category: lockedCategory,
+        rarity: lockedItem.catalogItem?.rarity ?? lockedItem.rarity,
         quantity,
-        image: lockedItem.image,
-        worldSlug: lockedItem.worldSlug,
+        image: lockedItem.catalogItem?.image ?? lockedItem.image,
+        worldSlug: lockedItem.catalogItem?.worldSlug ?? lockedItem.worldSlug,
         isLocked: characterId ? false : lockedItem.isLocked,
         campaignId: lockedItem.campaignId,
         ownerId: characterId,
-        forgedBy: lockedItem.forgedBy,
-        effect: lockedItem.effect,
-        equipmentType: lockedItem.equipmentType,
-        equipmentSubtype: lockedItem.equipmentSubtype,
-        equipmentEffects: lockedItem.equipmentEffects as Prisma.InputJsonValue | undefined,
+        forgedBy: lockedItem.catalogItem?.forgedBy ?? lockedItem.forgedBy,
+        effect: lockedItem.catalogItem?.effect ?? lockedItem.effect,
+        equipmentType: lockedItem.catalogItem?.equipmentType ?? lockedItem.equipmentType,
+        equipmentSubtype: lockedItem.catalogItem?.equipmentSubtype ?? lockedItem.equipmentSubtype,
+        equipmentEffects: (lockedItem.catalogItem?.equipmentEffects ?? lockedItem.equipmentEffects) as Prisma.InputJsonValue | undefined,
         equipmentDurability: lockedItem.equipmentDurability,
-        equipmentMaxDurability: lockedItem.equipmentMaxDurability,
-        origin: lockedItem.origin,
-        consumableType: lockedItem.consumableType,
-        author: lockedItem.author,
-        coverType: lockedItem.coverType,
-        coverColor: lockedItem.coverColor,
-        coverImage: lockedItem.coverImage,
+        equipmentMaxDurability: lockedItem.catalogItem?.equipmentMaxDurability ?? lockedItem.equipmentMaxDurability,
+        origin: lockedItem.catalogItem?.origin ?? lockedItem.origin,
+        consumableType: lockedItem.catalogItem?.consumableType ?? lockedItem.consumableType,
+        author: lockedItem.catalogItem?.author ?? lockedItem.author,
+        coverType: lockedItem.catalogItem?.coverType ?? lockedItem.coverType,
+        coverColor: lockedItem.catalogItem?.coverColor ?? lockedItem.coverColor,
+        coverImage: lockedItem.catalogItem?.coverImage ?? lockedItem.coverImage,
         pageColor: lockedItem.pageColor,
         pageTexture: lockedItem.pageTexture,
         pageHeader: lockedItem.pageHeader,
@@ -291,7 +295,7 @@ export async function transferInventoryItem(itemId: string, characterId: string 
     }
     if (lockedItem.ownerId !== characterId) {
       const previousOwner = lockedItem.ownerId ? await tx.character.findFirst({ where: { id: lockedItem.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true } }) : null
-      const quantityLabel = `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${lockedItem.name}`
+      const quantityLabel = `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${lockedName}`
       const notices = []
       if (recipientId) notices.push({ userId: recipientId, preference: 'itensAdicionados' as const, type: 'item_added', title: 'Novo item no inventário', message: `${quantityLabel} ${quantity === 1 ? 'foi entregue' : 'foram entregues'} a ${recipientCharacterName}.`, href: '/inventario' })
       if (previousOwner?.playerId && previousOwner.playerId !== recipientId) notices.push({ userId: previousOwner.playerId, preference: 'itensAdicionados' as const, type: 'item_removed', title: 'Item retirado do inventário', message: `${quantityLabel} foram retiradas de ${previousOwner.name} pelo Mestre.`, href: '/inventario' })
@@ -347,18 +351,18 @@ export async function transferPlayerInventoryItem(itemId: string, targetCharacte
   if (!targetCharacterId) throw new Error('Escolha quem receberá o item')
 
   const result = await prisma.$transaction(async tx => {
-    const items = await tx.$queryRaw<Array<{
-      id: string; catalogItemId: string | null; name: string; slug: string; category: string; rarity: string; quantity: number; image: string | null; worldSlug: string | null;
-      isLocked: boolean; isDraft: boolean; campaignId: string; ownerId: string | null; equipmentType: string | null; equipmentSubtype: string | null;
-      equipmentEffects: unknown; equipmentDurability: number | null; equipmentMaxDurability: number | null;
-    }>>`SELECT * FROM "InventoryItem" WHERE "id" = ${itemId} AND "campaignId" = ${membership.campaignId} FOR UPDATE`
-    const item = items[0]
-    if (!item || item.isDraft || item.isLocked) throw new Error('Este item não pode ser transferido')
+    await tx.$queryRaw`SELECT "id" FROM "InventoryItem" WHERE "id" = ${itemId} AND "campaignId" = ${membership.campaignId} FOR UPDATE`
+    const item = await tx.inventoryItem.findFirst({ where: { id: itemId, campaignId: membership.campaignId }, include: { catalogItem: true } })
+    const itemName = item?.catalogItem?.name ?? item?.name
+    const itemCategory = item?.catalogItem?.category ?? item?.category
+    const itemIsDraft = item?.catalogItem?.isDraft ?? item?.isDraft
+    const itemIsLocked = item?.catalogItem?.isLocked ?? item?.isLocked
+    if (!item || itemIsDraft || itemIsLocked) throw new Error('Este item não pode ser transferido')
     if (!item.ownerId) throw new Error('Este item ainda pertence ao estoque do Mestre')
     const sender = await tx.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true } })
     if (!sender || sender.playerId !== userId) throw new Error('Você só pode transferir itens dos seus personagens')
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > item.quantity) throw new Error('Quantidade inválida para transferência')
-    if (item.category === 'livro' && quantity !== item.quantity) throw new Error('Livros só podem ser transferidos por inteiro')
+    if (itemCategory === 'livro' && quantity !== item.quantity) throw new Error('Livros só podem ser transferidos por inteiro')
 
     const target = await tx.character.findFirst({
       where: { id: targetCharacterId, campaignId: membership.campaignId, playerId: { not: userId }, isLocked: false },
@@ -401,10 +405,10 @@ export async function transferPlayerInventoryItem(itemId: string, targetCharacte
     }
     await createCampaignEvent(tx, {
       campaignId: membership.campaignId, actorUserId: userId, targetCharacterId: target.id,
-      type: 'PLAYER_ITEM_TRANSFERRED', summary: `${sender.name} transferiu ${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${item.name} para ${target.name}.`,
-      notices: [{ userId, preference: 'itensAdicionados', type: 'item_transferred', title: 'Item transferido', message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${item.name} foi transferida para ${target.name}.`, href: '/perfil' }, { userId: target.playerId, preference: 'itensAdicionados', type: 'item_received', title: 'Item recebido de outro jogador', message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${item.name} foi transferida para ${target.name}.`, href: '/perfil' }],
+      type: 'PLAYER_ITEM_TRANSFERRED', summary: `${sender.name} transferiu ${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${itemName} para ${target.name}.`,
+      notices: [{ userId, preference: 'itensAdicionados', type: 'item_transferred', title: 'Item transferido', message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${itemName} foi transferida para ${target.name}.`, href: '/perfil' }, { userId: target.playerId, preference: 'itensAdicionados', type: 'item_received', title: 'Item recebido de outro jogador', message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${itemName} foi transferida para ${target.name}.`, href: '/perfil' }],
     })
-    return { itemName: item.name, targetName: target.name }
+    return { itemName, targetName: target.name }
   })
   revalidatePath('/inventario')
   revalidatePath('/perfil')

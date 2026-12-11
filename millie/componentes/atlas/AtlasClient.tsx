@@ -16,8 +16,10 @@ import CriarHabilidadeModal from "@/componentes/modais/CriarHabilidadeModal";
 import { useToast } from "@/componentes/ui/ToastProvider";
 import {
   createAtlasRace,
+  addAtlasTemplatesToCampaign,
   createAtlasUniverse,
   createAtlasWorld,
+  getAtlasTemplateChoices,
   revealAtlasEntry,
   updateAtlasRace,
   updateAtlasUniverse,
@@ -165,6 +167,9 @@ export default function AtlasClient({ data }: { data: Data }) {
   const [form, setForm] = useState<Form>(EMPTY);
   const [editing, setEditing] = useState(false);
   const [skillOpen, setSkillOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [atlasTemplates, setAtlasTemplates] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
 
   const universe = data.universes.find((item) => item.id === universeId);
   const world = universe?.worlds.find((item) => item.id === worldId);
@@ -307,6 +312,29 @@ export default function AtlasClient({ data }: { data: Data }) {
     }
   }
 
+  async function openTemplates() {
+    try {
+      setAtlasTemplates(await getAtlasTemplateChoices());
+      setSelectedTemplateIds([]);
+      setTemplatesOpen(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível carregar os modelos.");
+    }
+  }
+
+  function addTemplates() {
+    startTransition(async () => {
+      try {
+        await addAtlasTemplatesToCampaign(selectedTemplateIds);
+        toast.success("Modelos adicionados ao Atlas desta campanha.");
+        setTemplatesOpen(false);
+        router.refresh();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Não foi possível adicionar os modelos.");
+      }
+    });
+  }
+
   const button =
     "border border-bege-escuro/40 bg-roxo-escuro/40 px-4 py-2 font-title text-xs uppercase tracking-[0.12em] text-bege-claro transition hover:border-bege-medio hover:bg-bege-escuro/10";
   const formVisibility = [
@@ -360,6 +388,11 @@ export default function AtlasClient({ data }: { data: Data }) {
                 </button>
               ))}
             </nav>
+            {data.isMaster && (
+              <div className="mb-4 flex justify-end gap-2">
+                <button className={button} onClick={() => void openTemplates()}>Adicionar modelos padrão</button>
+              </div>
+            )}
             {!(level === "cosmos" && atlasSection !== "universes") && (
               <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -817,6 +850,12 @@ export default function AtlasClient({ data }: { data: Data }) {
                   : "Adicionar ao Atlas"}
             </PrimaryButton>
           </div>
+        </div>
+      </MillieModal>
+      <MillieModal isOpen={templatesOpen} onClose={() => setTemplatesOpen(false)} title="Adicionar modelos padrão">
+        <div className="space-y-4">
+          {atlasTemplates.length ? <div className="max-h-72 space-y-2 overflow-y-auto">{atlasTemplates.map((template) => <label key={template.id} className="flex items-center gap-2 border-b border-bege-medio/10 py-2 text-sm"><input type="checkbox" checked={selectedTemplateIds.includes(template.id)} onChange={(event) => setSelectedTemplateIds((current) => event.target.checked ? [...current, template.id] : current.filter((id) => id !== template.id))} />{template.name}</label>)}</div> : <p className="text-sm text-bege-medio/65">Todos os modelos padrão já foram adicionados.</p>}
+          <div className="flex justify-end"><PrimaryButton onClick={addTemplates} disabled={pending || !selectedTemplateIds.length}>{pending ? "Adicionando…" : "Adicionar selecionados"}</PrimaryButton></div>
         </div>
       </MillieModal>
       {race && (

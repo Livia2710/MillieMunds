@@ -6,27 +6,73 @@ import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { validatedText } from '@/lib/validation'
 import { randomBytes } from 'node:crypto'
+import { copyAtlasUniverses } from '@/lib/atlas-copy'
 
-export async function createCampaign(name: string, description: string) {
+const MAX_CAMPAIGNS_PER_USER = 3
+
+export type CampaignAtlasSelection = {
+  mode: 'empty' | 'templates' | 'campaign'
+  templateIds?: string[]
+  sourceCampaignId?: string
+}
+
+export async function getCampaignAtlasChoices() {
+  const session = await auth()
+  if (!session?.user?.id) throw new Error('Não autenticado')
+  const [templates, campaigns] = await Promise.all([
+    prisma.universe.findMany({ where: { campaignId: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.campaign.findMany({
+      where: { createdByUserId: session.user.id, members: { some: { userId: session.user.id, role: 'MASTER' } } },
+      select: { id: true, name: true, archived: true, _count: { select: { universes: true } } },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ])
+  return { templates, campaigns: campaigns.filter((campaign) => campaign._count.universes > 0).map((campaign) => ({ id: campaign.id, name: campaign.name, archived: campaign.archived })) }
+}
+
+export async function createCampaign(name: string, description: string, atlasSelection: CampaignAtlasSelection = { mode: 'empty' }) {
   const session = await auth()
   if (!session?.user?.id) throw new Error('Não autenticado')
   name = validatedText(name, 'Nome da campanha', { min: 2, max: 100 })
   description = validatedText(description, 'Descrição da campanha', { max: 2_000 })
+  if (!atlasSelection || !['empty', 'templates', 'campaign'].includes(atlasSelection.mode)) throw new Error('Seleção de Atlas inválida')
 
   const campaign = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${session.user.id} FOR UPDATE`
+    const campaignCount = await tx.campaign.count({ where: { createdByUserId: session.user.id } })
+    if (campaignCount >= MAX_CAMPAIGNS_PER_USER) throw new Error(`Você pode criar até ${MAX_CAMPAIGNS_PER_USER} campanhas`)
     const created = await tx.campaign.create({
       data: {
         name,
         description,
         inviteCode: randomBytes(5).toString('hex').toUpperCase(),
         masterId: session.user.id,
+        createdByUserId: session.user.id,
       },
     })
     await tx.campaignMember.updateMany({ where: { userId: session.user.id }, data: { active: false } })
     await tx.campaignMember.create({
       data: { userId: session.user.id, campaignId: created.id, role: 'MASTER', active: true },
     })
+    let sourceIds: string[] = []
+    if (atlasSelection.mode === 'templates') {
+      const ids = [...new Set(atlasSelection.templateIds ?? [])]
+      if (ids.length) {
+        const templates = await tx.universe.findMany({ where: { id: { in: ids }, campaignId: null }, select: { id: true } })
+        if (templates.length !== ids.length) throw new Error('Um ou mais modelos do Atlas não foram encontrados')
+        sourceIds = ids
+      }
+    } else if (atlasSelection.mode === 'campaign') {
+      const sourceCampaignId = validatedText(atlasSelection.sourceCampaignId, 'Campanha de origem', { min: 1, max: 100 })
+      const sourceCampaign = await tx.campaign.findFirst({
+        where: { id: sourceCampaignId, createdByUserId: session.user.id, members: { some: { userId: session.user.id, role: 'MASTER' } } },
+        select: { id: true },
+      })
+      if (!sourceCampaign) throw new Error('Campanha de origem não encontrada ou sem permissão')
+      const sources = await tx.universe.findMany({ where: { campaignId: sourceCampaign.id }, select: { id: true } })
+      sourceIds = sources.map(({ id }) => id)
+    }
+    await copyAtlasUniverses(tx, sourceIds, created.id)
     return created
   })
 

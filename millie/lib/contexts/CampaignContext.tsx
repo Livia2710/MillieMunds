@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useRef, useState, ReactNode,} f
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation";
 import { useVisiblePolling, type VisiblePollingReason } from "@/lib/hooks/useVisiblePolling";
-import { createCampaign as actionCreateCampaign, joinCampaign as actionJoinCampaign, switchCampaign as actionSwitchCampaign,} from "@/app/actions/campaign";
+import { createCampaign as actionCreateCampaign, joinCampaign as actionJoinCampaign, switchCampaign as actionSwitchCampaign, type CampaignAtlasSelection } from "@/app/actions/campaign";
 import { getCampaignSyncSnapshot } from "@/app/actions/campaign-sync";
 import { markNotificationRead } from "@/app/actions/notifications";
 import { useToast } from "@/componentes/ui/ToastProvider";
@@ -37,7 +37,7 @@ type CampaignContextType = {
   latestEventId: string | null;
   refreshCampaigns: () => Promise<void>;
   markRead: (id: string) => Promise<void>;
-  createCampaign: (name: string, description: string) => Promise<void>;
+  createCampaign: (name: string, description: string, atlasSelection: CampaignAtlasSelection) => Promise<void>;
   joinCampaign: (code: string) => Promise<void>;
   switchCampaign: (id: string) => Promise<void>;
 };
@@ -98,8 +98,8 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
 
   const activeCampaign = campaigns.find((c) => c.active) ?? null;
 
-  async function createCampaign(name: string, description: string) {
-    await actionCreateCampaign(name, description);
+  async function createCampaign(name: string, description: string, atlasSelection: CampaignAtlasSelection) {
+    await actionCreateCampaign(name, description, atlasSelection);
     await fetchCampaigns();
   }
 

@@ -6,10 +6,33 @@ import { getActiveMembership, requireActiveMembership, requireUserId } from '@/l
 import { oneOf, validatedText, validateImageUrl } from '@/lib/validation'
 import { ELEMENT_KEYS } from '@/lib/catalogs'
 import { revalidatePath } from 'next/cache'
+import { copyAtlasUniverses } from '@/lib/atlas-copy'
 
 const VISIBILITY = ['PUBLIC', 'DISCOVERED', 'MASTER_ONLY'] as const
 const UNIVERSE_KINDS = ['origin', 'universe', 'multiversal'] as const
 const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'] as const
+
+export async function getAtlasTemplateChoices() {
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const [templates, existing] = await Promise.all([
+    prisma.universe.findMany({ where: { campaignId: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    prisma.universe.findMany({ where: { campaignId: membership.campaignId, sourceUniverseId: { not: null } }, select: { sourceUniverseId: true } }),
+  ])
+  const existingIds = new Set(existing.map((entry) => entry.sourceUniverseId))
+  return templates.filter((template) => !existingIds.has(template.id))
+}
+
+export async function addAtlasTemplatesToCampaign(sourceUniverseIds: string[]) {
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  if (!Array.isArray(sourceUniverseIds) || sourceUniverseIds.length < 1 || sourceUniverseIds.length > 100) throw new Error('Selecione pelo menos um modelo do Atlas')
+  const ids = [...new Set(sourceUniverseIds.map((id) => validatedText(id, 'Modelo do Atlas', { min: 1, max: 100 })))]
+  await prisma.$transaction(async (tx) => {
+    const templates = await tx.universe.findMany({ where: { id: { in: ids }, campaignId: null }, select: { id: true } })
+    if (templates.length !== ids.length) throw new Error('Um ou mais modelos do Atlas não foram encontrados')
+    await copyAtlasUniverses(tx, ids, membership.campaignId)
+  })
+  revalidatePath('/atlas')
+}
 
 export async function getAtlasData() {
   const session = await auth()

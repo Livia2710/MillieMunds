@@ -16,12 +16,14 @@ export function Providers({
 }) {
   return (
     <SessionProvider>
-      <CampaignProvider>
-        <PreferencesProvider initial={initialPreferences}>
-          <AnimationsSync />
-          <ToastProvider>{children}</ToastProvider>
-        </PreferencesProvider>
-      </CampaignProvider>
+      <ToastProvider>
+        <CampaignProvider>
+          <PreferencesProvider initial={initialPreferences}>
+            <AnimationsSync />
+            {children}
+          </PreferencesProvider>
+        </CampaignProvider>
+      </ToastProvider>
     </SessionProvider>
   );
 }

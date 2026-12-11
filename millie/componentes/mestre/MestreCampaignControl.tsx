@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { Power } from 'lucide-react'
-import { getCampaignActivationState, setCampaignActive } from '@/app/actions/campaign'
+import { setCampaignActive } from '@/app/actions/campaign'
 import { useCampaign } from '@/lib/contexts/CampaignContext'
 import { useToast } from '@/componentes/ui/ToastProvider'
 import { SectionTitle } from './MestreUI'
@@ -10,26 +10,19 @@ import { SectionTitle } from './MestreUI'
 export default function MestreCampaignControl({ isActive, playerCount, onChange }: { isActive: boolean; playerCount: number; onChange: () => void }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
-  const [state, setState] = useState({ isActive, playerCount })
-  const { refreshCampaigns } = useCampaign()
+  const { refreshCampaigns, activeCampaign } = useCampaign()
+  const [localState, setLocalState] = useState<{ isActive: boolean; playerCount: number } | null>(null)
+  const state = localState ?? { isActive: activeCampaign?.isCampaignActive ?? isActive, playerCount: activeCampaign?.playerCount ?? playerCount }
   const toast = useToast()
-
-  useEffect(() => {
-    let cancelled = false
-    setState({ isActive, playerCount })
-    const refresh = () => getCampaignActivationState().then(next => { if (!cancelled && next) setState(next) }).catch(() => {})
-    void refresh()
-    const timer = setInterval(() => void refresh(), 15_000)
-    return () => { cancelled = true; clearInterval(timer) }
-  }, [isActive, playerCount])
 
   function toggle() {
     setError('')
     startTransition(async () => {
       try {
         const next = await setCampaignActive(!state.isActive)
-        setState(next)
+        setLocalState(next)
         await refreshCampaigns()
+        setLocalState(null)
         onChange()
         toast.success(next.isActive ? 'Campanha ativada. A OrbCampaign ficará visível para os membros.' : 'Campanha desativada. A OrbCampaign desaparecerá para os membros.')
       } catch (cause) {

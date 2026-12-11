@@ -1,16 +1,11 @@
 "use client";
-/* eslint-disable react-hooks/set-state-in-effect */
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, Compass, Dices, Package, ScrollText, Shield, Users, X } from "lucide-react";
 import { useCampaign } from "@/lib/contexts/CampaignContext";
-import { useVisiblePolling } from "@/lib/hooks/useVisiblePolling";
-import { getActiveExplorationMap, getCampaignOrbState, getExplorationRoomChoice } from "@/app/actions/exploration/queries";
 import { cancelExplorationRoomChoice, endMapClassSession, startExplorationRoomChoice, startMapClassSession } from "@/app/actions/exploration/interactions";
-
-type RoomChoice = {id:string;mapId:string;roomId:string;title:string;description:string;options:Array<{id:string;label:string;targetRoomId:string}>}
 
 const campaignLinks = [
   { href: "/perfil", label: "Perfil e regras", icon: <Dices size={16} /> },
@@ -22,14 +17,12 @@ const campaignLinks = [
 ] as const;
 
 export function CampaignOrb() {
-  const { activeCampaign, hasCampaign, campaigns, switchCampaign } = useCampaign();
+  const { activeCampaign, hasCampaign, campaigns, switchCampaign, activeMap, roomChoice, refreshCampaigns } = useCampaign();
   const pathname = usePathname();
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isGuarding, setIsGuarding] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const [activeMap, setActiveMap] = useState<{mapId:string;roomId:string;mapName:string;roomName:string|null;hasClass:boolean;classActive:boolean} | null>(null);
-  const [roomChoice, setRoomChoice] = useState<RoomChoice | null>(null)
   const [choiceBusy, setChoiceBusy] = useState(false)
   const [choiceError, setChoiceError] = useState('')
   const isExploring = pathname === "/mapas" || pathname.startsWith("/mapas/");
@@ -41,24 +34,6 @@ export function CampaignOrb() {
     if (!wasExploring && isExploring) setIsGuarding(false);
     previousPath.current = pathname;
   }, [isExploring, pathname]);
-
-  const refreshCampaignState = useCallback(async () => {
-    try {
-      const state = await getCampaignOrbState()
-      setActiveMap(state.location)
-      setRoomChoice(state.choice)
-    } catch {
-      setActiveMap(null)
-      setRoomChoice(null)
-    }
-  }, [])
-  useVisiblePolling(refreshCampaignState, 10_000, hasCampaign && !!activeCampaign?.isCampaignActive)
-
-  useEffect(() => {
-    if (hasCampaign && activeCampaign?.isCampaignActive) return
-    setActiveMap(null)
-    setRoomChoice(null)
-  }, [activeCampaign?.isCampaignActive, hasCampaign])
 
   if (!hasCampaign || !activeCampaign?.isCampaignActive) return null;
 
@@ -78,7 +53,7 @@ export function CampaignOrb() {
 
   async function openRoomChoice() {
     setChoiceBusy(true); setChoiceError('')
-    try { await startExplorationRoomChoice(); setRoomChoice(await getExplorationRoomChoice()) }
+    try { await startExplorationRoomChoice(); await refreshCampaigns() }
     catch (error) { setChoiceError(error instanceof Error ? error.message : 'Não foi possível abrir a escolha') }
     finally { setChoiceBusy(false) }
   }
@@ -89,14 +64,14 @@ export function CampaignOrb() {
     try {
       if (activeMap.classActive) await endMapClassSession(activeMap.mapId,activeMap.roomId)
       else await startMapClassSession(activeMap.mapId,activeMap.roomId)
-      setActiveMap(await getActiveExplorationMap())
+      await refreshCampaigns()
     } catch (error) { setChoiceError(error instanceof Error ? error.message : 'Não foi possível atualizar a aula') }
     finally { setChoiceBusy(false) }
   }
 
   async function cancelRoomChoice() {
     setChoiceBusy(true); setChoiceError('')
-    try { await cancelExplorationRoomChoice(); setRoomChoice(null) }
+    try { await cancelExplorationRoomChoice(); await refreshCampaigns() }
     catch (error) { setChoiceError(error instanceof Error ? error.message : 'Não foi possível cancelar a escolha') }
     finally { setChoiceBusy(false) }
   }

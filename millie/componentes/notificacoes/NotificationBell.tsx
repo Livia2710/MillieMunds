@@ -1,44 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Bell, Check, X } from "lucide-react";
-import { getMyNotifications, markNotificationRead } from "@/app/actions/notifications";
-
-type Notice = {
-  id: string; type: string; title: string; message: string; href: string;
-  createdAt: Date; readAt: Date | null;
-};
+import { useCampaign } from "@/lib/contexts/CampaignContext";
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const [notices, setNotices] = useState<Notice[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-
-  const refresh = useCallback(async () => {
-    try {
-      const result = await getMyNotifications(8);
-      setNotices(result.notifications);
-      setUnreadCount(result.unreadCount);
-    } catch {
-      // A falha de atualização do contador não deve interromper a navegação.
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    const interval = window.setInterval(refresh, 60_000);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [refresh]);
+  const { notifications: notices, unreadCount, markRead: markNotificationRead } = useCampaign();
 
   function markRead(id: string) {
-    void markNotificationRead(id).then(refresh).catch(() => undefined);
-    setNotices((current) => current.map((notice) => notice.id === id ? { ...notice, readAt: new Date() } : notice));
-    setUnreadCount((count) => Math.max(0, count - 1));
+    void markNotificationRead(id).catch(() => undefined);
   }
 
   return (

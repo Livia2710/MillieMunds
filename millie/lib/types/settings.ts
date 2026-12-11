@@ -11,6 +11,7 @@ export interface NotificationPreferences {
   atualizacoesSistema: boolean;
   progressao: boolean;
   condicoes: boolean;
+  moedasAlteradas: boolean;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -26,4 +27,5 @@ export const DEFAULT_NOTIFICATIONS: NotificationPreferences = {
   atualizacoesSistema: false,
   progressao: true,
   condicoes: true,
+  moedasAlteradas: true,
 };

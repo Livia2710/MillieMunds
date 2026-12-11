@@ -287,7 +287,7 @@ export async function performCharacterRest(characterId: string, restType: 'curto
 
   const result = await prisma.$transaction(async tx => {
     await tx.$queryRawUnsafe('SELECT "id" FROM "Character" WHERE "id" = $1 FOR UPDATE', character.id)
-    const current = await tx.character.findFirst({ where: { id: character.id, campaignId: membership.campaignId }, select: { id: true, name: true, vigor: true, inteligencia: true, pv: true, pvMax: true, pm: true, pmMax: true, sorte: true, level: true, birthRank: true, rankLosses: true, race: { select: { isCorrupted: true } } } })
+    const current = await tx.character.findFirst({ where: { id: character.id, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true, vigor: true, inteligencia: true, pv: true, pvMax: true, pm: true, pmMax: true, sorte: true, level: true, birthRank: true, rankLosses: true, race: { select: { isCorrupted: true } } } })
     if (!current) throw new Error('Personagem não encontrado')
     const activeConditions = await tx.characterCondition.findMany({ where: { characterId: current.id, removedAt: null }, select: { type: true } })
     const preventsNaturalPvRecovery = activeConditions.some(condition => ['inanido', 'desidratado', 'fogo_infernal'].includes(condition.type))
@@ -321,6 +321,10 @@ export async function performCharacterRest(characterId: string, restType: 'curto
     const pv = preventsNaturalPvRecovery ? current.pv : Math.min(current.pvMax, current.pv + pvRecovered)
     const pm = Math.min(current.pmMax, current.pm + pmRecovered)
     await tx.character.update({ where: { id: current.id }, data: { pv, pm } })
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: userId, targetCharacterId: current.id,
+      type: 'CHARACTER_RESTED', summary: `${current.name} fez um descanso ${restType}.`,
+    })
     const rank = drawn.rank as CardRank
     const cardName = (rank === 'as' ? 'Ás' : rank.charAt(0).toUpperCase() + rank.slice(1)) + ' de ' + drawn.suit.charAt(0).toUpperCase() + drawn.suit.slice(1)
     return { characterName: current.name, restType, card: cardName, result, pvRecovered: pv - current.pv, pmRecovered: pm - current.pm, pv, pvMax: current.pvMax, pm, pmMax: current.pmMax, specialCardsCollected }

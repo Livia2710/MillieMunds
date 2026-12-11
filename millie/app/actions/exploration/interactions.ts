@@ -8,6 +8,7 @@ import type { MapFloor, MapRoom, PublicObject } from "@/lib/types/exploration";
 import { calcInventoryCapacity } from "@/lib/utils/inventory";
 import { Prisma } from "@/lib/generated/prisma";
 import { doorsFor, isOnce, normalizeAccess } from "@/lib/utils/exploration";
+import { createCampaignEvent } from "@/lib/campaign-events";
 
 async function assertAccess(
   tx: Tx,
@@ -340,6 +341,10 @@ export async function discoverExplorationObject(
       await tx.inventoryItem.update({
         where: { id: item.id },
         data: { ownerId: character.id, isLocked: false },
+      });
+      await createCampaignEvent(tx, {
+        campaignId: m.campaignId, actorUserId: m.userId, targetCharacterId: character.id,
+        type: 'MAP_ITEM_COLLECTED', summary: `${character.name} encontrou ${item.name} durante a exploração.`,
       });
     }
 

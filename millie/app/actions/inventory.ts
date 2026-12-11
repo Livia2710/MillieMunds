@@ -7,7 +7,7 @@ import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { oneOf, validatedInteger, validatedText, validateImageUrl } from '@/lib/validation'
 import { createSlug } from '@/lib/utils/slug'
-import { createUserNotification } from '@/lib/notifications'
+import { createCampaignEvent } from '@/lib/campaign-events'
 import { sanitizeChapterRecord, validateChapterList } from '@/lib/utils/chapters'
 import { calcInventoryCapacity } from '@/lib/utils/inventory'
 import { getEquipmentMaxDurability, getEquipmentPrice, getEquipmentPropertyLimit } from '@/lib/utils/equipment'
@@ -135,21 +135,14 @@ export async function assignInventoryItem(itemId: string, characterId: string | 
     recipientCharacterName = character.name
   }
 
-  await prisma.inventoryItem.update({
-    where: { id: item.id },
-    data: { ownerId: characterId, ...(characterId ? { isLocked: false } : {}) },
-  })
-
-  if (recipientId && item.ownerId !== characterId) {
-    await createUserNotification({
-      userId: recipientId,
-      preference: 'itensAdicionados',
-      type: 'item_added',
-      title: 'Novo item no inventário',
-      message: `${item.name} foi entregue a ${recipientCharacterName}.`,
-      href: '/inventario',
+  await prisma.$transaction(async tx => {
+    await tx.inventoryItem.update({ where: { id: item.id }, data: { ownerId: characterId, ...(characterId ? { isLocked: false } : {}) } })
+    if (characterId && item.ownerId !== characterId) await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: characterId,
+      type: 'ITEM_TRANSFERRED', summary: `Mestre entregou ${item.name} a ${recipientCharacterName}.`,
+      notices: recipientId ? [{ userId: recipientId, preference: 'itensAdicionados', type: 'item_added', title: 'Novo item no inventário', message: `${item.name} foi entregue a ${recipientCharacterName}.`, href: '/inventario' }] : [],
     })
-  }
+  })
 
   revalidatePath('/inventario')
   revalidatePath('/perfil')
@@ -214,11 +207,9 @@ export async function transferInventoryItem(itemId: string, characterId: string 
         where: { id: lockedItem.id },
         data: { ownerId: characterId, ...(characterId ? { isLocked: false } : {}) },
       })
-      return
-    }
-
-    await tx.inventoryItem.update({ where: { id: lockedItem.id }, data: { quantity: lockedItem.quantity - quantity } })
-    await tx.inventoryItem.create({
+    } else {
+      await tx.inventoryItem.update({ where: { id: lockedItem.id }, data: { quantity: lockedItem.quantity - quantity } })
+      await tx.inventoryItem.create({
       data: {
         name: lockedItem.name,
         slug: `${lockedItem.slug}-${crypto.randomUUID().slice(0, 8)}`,
@@ -238,19 +229,14 @@ export async function transferInventoryItem(itemId: string, characterId: string 
         coverColor: lockedItem.coverColor,
         coverImage: lockedItem.coverImage,
       },
+      })
+    }
+    if (recipientId && lockedItem.ownerId !== characterId) await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: characterId,
+      type: 'ITEM_TRANSFERRED', summary: `Mestre entregou ${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${lockedItem.name} a ${recipientCharacterName}.`,
+      notices: [{ userId: recipientId, preference: 'itensAdicionados', type: 'item_added', title: 'Novo item no inventário', message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${lockedItem.name} ${quantity === 1 ? 'foi entregue' : 'foram entregues'} a ${recipientCharacterName}.`, href: '/inventario' }],
     })
   })
-
-  if (recipientId && item.ownerId !== characterId) {
-    await createUserNotification({
-      userId: recipientId,
-      preference: 'itensAdicionados',
-      type: 'item_added',
-      title: 'Novo item no inventário',
-      message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${item.name} ${quantity === 1 ? 'foi entregue' : 'foram entregues'} a ${recipientCharacterName}.`,
-      href: '/inventario',
-    })
-  }
 
   revalidatePath('/inventario')
   revalidatePath('/perfil')
@@ -305,7 +291,7 @@ export async function transferPlayerInventoryItem(itemId: string, targetCharacte
     const item = items[0]
     if (!item || item.isDraft || item.isLocked) throw new Error('Este item não pode ser transferido')
     if (!item.ownerId) throw new Error('Este item ainda pertence ao estoque do Mestre')
-    const sender = await tx.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId }, select: { id: true, playerId: true } })
+    const sender = await tx.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true } })
     if (!sender || sender.playerId !== userId) throw new Error('Você só pode transferir itens dos seus personagens')
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > item.quantity) throw new Error('Quantidade inválida para transferência')
     if (item.category === 'livro' && quantity !== item.quantity) throw new Error('Livros só podem ser transferidos por inteiro')
@@ -349,16 +335,12 @@ export async function transferPlayerInventoryItem(itemId: string, targetCharacte
         "origin","consumableType","author","coverType","coverColor","coverImage","pageColor","pageTexture","pageHeader","pageFooter"
         FROM "InventoryItem" WHERE "id" = ${item.id} AND "campaignId" = ${membership.campaignId}`
     }
-    return { itemName: item.name, targetName: target.name, targetUserId: target.playerId }
-  })
-
-  await createUserNotification({
-    userId: result.targetUserId,
-    preference: 'itensAdicionados',
-    type: 'item_added',
-    title: 'Item recebido de outro jogador',
-    message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${result.itemName} foi transferida para ${result.targetName}.`,
-    href: '/perfil',
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: userId, targetCharacterId: target.id,
+      type: 'PLAYER_ITEM_TRANSFERRED', summary: `${sender.name} transferiu ${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${item.name} para ${target.name}.`,
+      notices: [{ userId, preference: 'itensAdicionados', type: 'item_transferred', title: 'Item transferido', message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${item.name} foi transferida para ${target.name}.`, href: '/perfil' }, { userId: target.playerId, preference: 'itensAdicionados', type: 'item_received', title: 'Item recebido de outro jogador', message: `${quantity} ${quantity === 1 ? 'unidade' : 'unidades'} de ${item.name} foi transferida para ${target.name}.`, href: '/perfil' }],
+    })
+    return { itemName: item.name, targetName: target.name }
   })
   revalidatePath('/inventario')
   revalidatePath('/perfil')
@@ -501,7 +483,8 @@ export async function getItemBySlug(slug: string) {
 }
 
 export async function changeEquipmentDurability(itemId: string, action: 'wear' | 'repair' | 'replace') {
-  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const userId = await requireUserId()
+  const membership = await requireActiveMembership(userId, 'MASTER')
   if (action !== 'wear' && action !== 'repair' && action !== 'replace') throw new Error('Ação de durabilidade inválida')
   const result = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT "id" FROM "InventoryItem" WHERE "id" = ${itemId} AND "campaignId" = ${membership.campaignId} FOR UPDATE`
@@ -517,10 +500,17 @@ export async function changeEquipmentDurability(itemId: string, action: 'wear' |
     }
     if (item.equipmentDurability > 0) throw new Error('Conserto e troca só estão disponíveis quando o equipamento está Quebrado')
     if (!item.ownerId) throw new Error('Entregue o item a um personagem antes de cobrar o conserto')
+    const owner = await tx.character.findFirst({ where: { id: item.ownerId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true } })
+    if (!owner) throw new Error('Personagem dono do equipamento não encontrado')
     const repairCost = Math.ceil(getEquipmentPrice(item.rarity, item.equipmentSubtype) * (action === 'repair' ? 0.3 : 0.5))
     const charged = await tx.$executeRaw`UPDATE "Character" SET "currency" = "currency" - ${repairCost} WHERE "id" = ${item.ownerId} AND "campaignId" = ${membership.campaignId} AND "currency" >= ${repairCost}`
     if (!charged) throw new Error(`O personagem precisa de ${repairCost} Estilhaços para consertar o item`)
     await tx.$executeRaw`UPDATE "InventoryItem" SET "equipmentDurability" = ${item.equipmentMaxDurability} WHERE "id" = ${item.id}`
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: userId, targetCharacterId: owner.id,
+      type: 'CURRENCY_CHANGED', summary: `Mestre cobrou ${repairCost} Estilhaços de ${owner.name} pelo conserto de ${item.name}.`,
+      notices: owner.playerId ? [{ userId: owner.playerId, preference: 'moedasAlteradas', type: 'currency_changed', title: 'Estilhaços gastos', message: `${repairCost} Estilhaços foram descontados do saldo de ${owner.name} pelo conserto de um equipamento.`, href: '/perfil' }] : [],
+    })
     return { name: item.name, durability: item.equipmentMaxDurability, maxDurability: item.equipmentMaxDurability, repaired: action === 'repair', repairCost, replaced: action === 'replace' }
   })
   revalidatePath('/inventario')
@@ -556,9 +546,9 @@ export async function useHealingPotion(itemId: string) {
     if (current >= maximum) throw new Error(healsPv ? 'Os PV já estão cheios' : 'Os PM já estão cheios')
     const recovered = Math.min(maximum - current, Math.max(1, Math.ceil(maximum * amount)))
     const conditions = item.rarity === 'epico'
-      ? await tx.characterCondition.findMany({ where: { characterId: character.id, removedAt: null }, orderBy: { appliedAt: 'asc' }, take: 1, select: { id: true } })
+      ? await tx.characterCondition.findMany({ where: { characterId: character.id, removedAt: null }, orderBy: { appliedAt: 'asc' }, take: 1, select: { id: true, type: true } })
       : item.rarity === 'mitico'
-        ? await tx.characterCondition.findMany({ where: { characterId: character.id, removedAt: null }, select: { id: true } })
+        ? await tx.characterCondition.findMany({ where: { characterId: character.id, removedAt: null }, select: { id: true, type: true } })
         : []
 
     await tx.character.update({ where: { id: character.id }, data: healsPv ? { pv: current + recovered } : { pm: current + recovered } })
@@ -566,6 +556,19 @@ export async function useHealingPotion(itemId: string) {
     if (item.quantity > 1) await tx.$executeRaw`UPDATE "InventoryItem" SET "quantity" = "quantity" - 1 WHERE "id" = ${item.id}`
     else await tx.$executeRaw`DELETE FROM "InventoryItem" WHERE "id" = ${item.id}`
 
+    await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: character.id,
+      type: 'POTION_USED', summary: `${character.name} usou ${item.name} e recuperou ${recovered} ${healsPv ? 'PV' : 'PM'}.`,
+    })
+    for (const condition of conditions) {
+      const label = condition.type.startsWith('custom:')
+        ? (await tx.campaignConditionDefinition.findFirst({ where: { id: condition.type.slice(7), campaignId: membership.campaignId }, select: { name: true } }))?.name ?? 'condição personalizada'
+        : condition.type
+      await createCampaignEvent(tx, {
+        campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: character.id,
+        type: 'CONDITION_REMOVED', summary: `${label} foi removida de ${character.name} pelo uso de uma poção.`,
+      })
+    }
     return { characterName: character.name, resource: healsPv ? 'PV' : 'PM', recovered, current: current + recovered, maximum, conditionsRemoved: conditions.length, potionName: item.name }
   })
   revalidatePath('/inventario')

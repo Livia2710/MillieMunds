@@ -51,7 +51,7 @@ export async function updateUserSettings(data: {
 
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Configurações inválidas')
   const preferenceKeys = ['animacoesInterface', 'texturaPapel', 'sonsInterface'] as const
-  const notificationKeys = ['novasSessoes', 'itensAdicionados', 'habilidadesDesbloqueadas', 'atualizacoesSistema'] as const
+  const notificationKeys = ['novasSessoes', 'itensAdicionados', 'habilidadesDesbloqueadas', 'atualizacoesSistema', 'progressao', 'condicoes', 'moedasAlteradas'] as const
   const validatePatch = <T extends object>(value: unknown, keys: readonly (keyof T)[]) => {
     if (value === undefined) return undefined
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Configurações inválidas')

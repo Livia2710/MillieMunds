@@ -5,6 +5,7 @@ import { findCampaignMembership } from '@/lib/authorization'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { validatedInteger, validatedText, validateImageUrl } from '@/lib/validation'
+import { createCampaignEvent } from '@/lib/campaign-events'
 
 export async function unlockCharacter(characterId: string) {
   const session = await auth()
@@ -31,11 +32,22 @@ export async function adjustCharacterCurrency(characterId: string, delta: number
   if (!membership) throw new Error('Apenas o Mestre pode ajustar moedas')
   validatedInteger(delta, 'Variação em Estilhaços', -1_000_000, 1_000_000)
   if (!delta) throw new Error('Informe uma variação diferente de zero')
-  const rows = await prisma.$queryRaw<Array<{currency:number}>>`UPDATE "Character" SET "currency" = GREATEST(0, "currency" + ${delta}) WHERE "id" = ${characterId} AND "campaignId" = ${membership.campaignId} RETURNING "currency"`
-  if (!rows[0]) throw new Error('Personagem não encontrado nesta campanha')
+  const balance = await prisma.$transaction(async tx => {
+    const character = await tx.character.findFirst({ where: { id: characterId, campaignId: membership.campaignId }, select: { id: true, name: true, playerId: true, currency: true } })
+    if (!character) throw new Error('Personagem não encontrado nesta campanha')
+    const rows = await tx.$queryRaw<Array<{currency:number}>>`UPDATE "Character" SET "currency" = GREATEST(0, "currency" + ${delta}) WHERE "id" = ${characterId} AND "campaignId" = ${membership.campaignId} RETURNING "currency"`
+    if (!rows[0]) throw new Error('Personagem não encontrado nesta campanha')
+    const actualDelta = rows[0].currency - character.currency
+    if (actualDelta) await createCampaignEvent(tx, {
+      campaignId: membership.campaignId, actorUserId: session.user.id, targetCharacterId: character.id,
+      type: 'CURRENCY_CHANGED', summary: `Mestre ${actualDelta > 0 ? 'adicionou' : 'removeu'} ${Math.abs(actualDelta)} Estilhaços ${actualDelta > 0 ? 'para' : 'de'} ${character.name}.`,
+      notices: character.playerId ? [{ userId: character.playerId, preference: 'moedasAlteradas', type: 'currency_changed', title: actualDelta > 0 ? 'Estilhaços recebidos' : 'Estilhaços removidos', message: `${Math.abs(actualDelta)} Estilhaços ${actualDelta > 0 ? 'foram adicionados ao' : 'foram removidos do'} saldo de ${character.name}.`, href: '/perfil' }] : [],
+    })
+    return rows[0].currency
+  })
   revalidatePath('/perfil')
   revalidatePath('/mestre')
-  return rows[0].currency
+  return balance
 }
 
 /** O Mestre encerra a cena atual e libera uma carta especial para cada personagem. */

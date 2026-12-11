@@ -193,6 +193,76 @@ export async function updateAtlasRace(raceId: string, data: {
   revalidatePath('/atlas')
 }
 
+export async function deleteAtlasUniverse(universeId: string, typedName: string) {
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const id = validatedText(universeId, 'Universo', { min: 1, max: 100 })
+  await prisma.$transaction(async (tx) => {
+    const universe = await tx.universe.findFirst({ where: { id, campaignId: membership.campaignId }, include: { worlds: { include: { races: { include: { skills: true } } } } } })
+    if (!universe) throw new Error('Universo não encontrado nesta campanha')
+    const raceIds = universe.worlds.flatMap((world) => world.races.map((race) => race.id))
+    const characters = raceIds.length ? await tx.character.findMany({
+      where: { campaignId: membership.campaignId, OR: [{ raceId: { in: raceIds } }, { evolvedRaceId: { in: raceIds } }] },
+      select: { name: true }, orderBy: { name: 'asc' },
+    }) : []
+    if (characters.length) throw new Error(`Não é possível excluir: personagens usam raças deste universo (${[...new Set(characters.map((character) => character.name))].join(', ')}).`)
+    if (typedName !== universe.name) throw new Error('O nome digitado não corresponde ao universo')
+    const worldIds = universe.worlds.map((world) => world.id)
+    const skillIds = universe.worlds.flatMap((world) => world.races.flatMap((race) => race.skills.map((skill) => skill.id)))
+    const connectionIds = await tx.universeConnection.findMany({ where: { OR: [{ fromUniverseId: id }, { toUniverseId: id }] }, select: { id: true } })
+    await tx.atlasDiscovery.deleteMany({ where: { campaignId: membership.campaignId, OR: [
+      { entityType: 'universe', entityId: id },
+      { entityType: 'world', entityId: { in: worldIds } },
+      { entityType: 'race', entityId: { in: raceIds } },
+      { entityType: 'skill', entityId: { in: skillIds } },
+      { entityType: 'connection', entityId: { in: connectionIds.map((connection) => connection.id) } },
+    ] } })
+    await tx.universe.delete({ where: { id } })
+  })
+  revalidatePath('/atlas')
+}
+
+export async function deleteAtlasWorld(worldId: string) {
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const id = validatedText(worldId, 'Mundo', { min: 1, max: 100 })
+  await prisma.$transaction(async (tx) => {
+    const world = await tx.universeWorld.findFirst({ where: { id, universe: { campaignId: membership.campaignId } }, include: { races: { include: { skills: true } } } })
+    if (!world) throw new Error('Mundo não encontrado nesta campanha')
+    const raceIds = world.races.map((race) => race.id)
+    const characters = raceIds.length ? await tx.character.findMany({
+      where: { campaignId: membership.campaignId, OR: [{ raceId: { in: raceIds } }, { evolvedRaceId: { in: raceIds } }] },
+      select: { name: true }, orderBy: { name: 'asc' },
+    }) : []
+    if (characters.length) throw new Error(`Não é possível excluir: personagens usam raças deste mundo (${[...new Set(characters.map((character) => character.name))].join(', ')}).`)
+    await tx.atlasDiscovery.deleteMany({ where: { campaignId: membership.campaignId, OR: [
+      { entityType: 'world', entityId: id },
+      { entityType: 'race', entityId: { in: raceIds } },
+      { entityType: 'skill', entityId: { in: world.races.flatMap((race) => race.skills.map((skill) => skill.id)) } },
+    ] } })
+    await tx.universeWorld.delete({ where: { id } })
+  })
+  revalidatePath('/atlas')
+}
+
+export async function deleteAtlasRace(raceId: string) {
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const id = validatedText(raceId, 'Raça', { min: 1, max: 100 })
+  await prisma.$transaction(async (tx) => {
+    const race = await tx.race.findFirst({ where: { id, universeWorld: { universe: { campaignId: membership.campaignId } } }, include: { skills: true } })
+    if (!race) throw new Error('Raça não encontrada nesta campanha')
+    const characters = await tx.character.findMany({
+      where: { campaignId: membership.campaignId, OR: [{ raceId: id }, { evolvedRaceId: id }, { innateSkills: { some: { raceSkillId: { in: race.skills.map((skill) => skill.id) } } } }] },
+      select: { name: true }, orderBy: { name: 'asc' },
+    })
+    if (characters.length) throw new Error(`Não é possível excluir: personagens usam esta raça ou suas habilidades (${[...new Set(characters.map((character) => character.name))].join(', ')}).`)
+    await tx.atlasDiscovery.deleteMany({ where: { campaignId: membership.campaignId, OR: [
+      { entityType: 'race', entityId: id },
+      { entityType: 'skill', entityId: { in: race.skills.map((skill) => skill.id) } },
+    ] } })
+    await tx.race.delete({ where: { id } })
+  })
+  revalidatePath('/atlas')
+}
+
 export async function revealAtlasEntry(entityType: string, entityId: string) {
   const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const type = oneOf(entityType, 'Tipo de registro', ['universe', 'world', 'race', 'skill', 'connection'] as const)

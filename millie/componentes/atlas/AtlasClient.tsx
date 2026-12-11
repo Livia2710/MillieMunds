@@ -19,6 +19,9 @@ import {
   addAtlasTemplatesToCampaign,
   createAtlasUniverse,
   createAtlasWorld,
+  deleteAtlasRace,
+  deleteAtlasUniverse,
+  deleteAtlasWorld,
   getAtlasTemplateChoices,
   revealAtlasEntry,
   updateAtlasRace,
@@ -335,6 +338,22 @@ export default function AtlasClient({ data }: { data: Data }) {
     });
   }
 
+  function removeEntry(action: () => Promise<void>, success: string, nextLevel: typeof level) {
+    startTransition(async () => {
+      try {
+        await action();
+        toast.success(success);
+        setLevel(nextLevel);
+        if (nextLevel === "cosmos") setUniverseId("");
+        if (nextLevel === "universe") setWorldId("");
+        if (nextLevel !== "race") setRaceId("");
+        router.refresh();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Não foi possível excluir o registro.");
+      }
+    });
+  }
+
   const button =
     "border border-bege-escuro/40 bg-roxo-escuro/40 px-4 py-2 font-title text-xs uppercase tracking-[0.12em] text-bege-claro transition hover:border-bege-medio hover:bg-bege-escuro/10";
   const formVisibility = [
@@ -425,6 +444,12 @@ export default function AtlasClient({ data }: { data: Data }) {
                       Editar núcleo
                     </button>
                   )}
+                  {data.isMaster && level === "universe" && universe && (
+                    <button className={button} onClick={() => {
+                      const typedName = window.prompt(`Para excluir, digite o nome exato: ${universe.name}`);
+                      if (typedName !== null) removeEntry(() => deleteAtlasUniverse(universe.id, typedName), "Universo excluído.", "cosmos");
+                    }}>Excluir universo</button>
+                  )}
                   {data.isAdmin && level === "universe" && (
                     <button
                       className={button}
@@ -441,6 +466,11 @@ export default function AtlasClient({ data }: { data: Data }) {
                       Editar mundo
                     </button>
                   )}
+                  {data.isMaster && level === "world" && world && (
+                    <button className={button} onClick={() => {
+                      if (window.confirm(`Excluir o mundo “${world.name}”?`)) removeEntry(() => deleteAtlasWorld(world.id), "Mundo excluído.", "universe");
+                    }}>Excluir mundo</button>
+                  )}
                   {data.isAdmin && level === "world" && (
                     <button className={button} onClick={() => openForm("race")}>
                       + Raça
@@ -453,6 +483,11 @@ export default function AtlasClient({ data }: { data: Data }) {
                     >
                       Editar raça
                     </button>
+                  )}
+                  {data.isMaster && level === "race" && race && (
+                    <button className={button} onClick={() => {
+                      if (window.confirm(`Excluir a raça “${race.name}”?`)) removeEntry(() => deleteAtlasRace(race.id), "Raça excluída.", "world");
+                    }}>Excluir raça</button>
                   )}
                 </div>
               </div>

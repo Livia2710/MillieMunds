@@ -2,7 +2,7 @@
 
 import { auth } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import { findCampaignMembership, requireActiveMembership, requireAdmin, requireUserId } from '@/lib/authorization'
+import { findCampaignMembership, requireActiveMembership, requireUserId } from '@/lib/authorization'
 import { revalidatePath } from 'next/cache'
 import { calcCurrentRank, calcFirstSkillUnlock, calcSkillUsesRequired } from '@/lib/utils/rank'
 import { oneOf, validatedInteger, validatedText } from '@/lib/validation'
@@ -282,7 +282,7 @@ export async function createRaceSkill(data: {
   potency: string; lineName: string; formNumber: number; requiredRank: string; evolvesTo: string
   requirements: string; interactions: string
 }) {
-  await requireAdmin()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const fields = validateSkillFields(data)
   const raceId = validatedText(data.raceId, 'Raça', { min: 1, max: 100 })
   const race = await prisma.race.findUnique({
@@ -290,6 +290,8 @@ export async function createRaceSkill(data: {
     select: { id: true },
   })
   if (!race) throw new Error('Raça não encontrada')
+  const ownedRace = await prisma.race.findFirst({ where: { id: raceId, universeWorld: { universe: { campaignId: membership.campaignId } } }, select: { id: true } })
+  if (!ownedRace) throw new Error('Raça não encontrada nesta campanha')
   const { requiredCharacterLevel, evolutionStages, ...raceSkillFields } = fields
 
   await prisma.raceSkill.create({
@@ -560,10 +562,10 @@ export async function updateRaceSkill(raceSkillId: string, data: {
   enhances: string; execution: string; testAttribute: string; results: string; potency: string; lineName: string
   formNumber: number; requiredRank: string; evolvesTo: string; requirements: string; interactions: string
 }) {
-  await requireAdmin()
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
   const fields = validateSkillFields(data)
-  const existing = await prisma.raceSkill.findUnique({
-    where: { id: raceSkillId },
+  const existing = await prisma.raceSkill.findFirst({
+    where: { id: raceSkillId, race: { universeWorld: { universe: { campaignId: membership.campaignId } } } },
     select: { id: true },
   })
   if (!existing) throw new Error('Habilidade inata não encontrada nesta campanha')
@@ -586,8 +588,8 @@ export async function deleteSkill(skillId: string) {
 }
 
 export async function deleteRaceSkill(raceSkillId: string) {
-  await requireAdmin()
-  const result = await prisma.raceSkill.deleteMany({ where: { id: raceSkillId } })
+  const membership = await requireActiveMembership(await requireUserId(), 'MASTER')
+  const result = await prisma.raceSkill.deleteMany({ where: { id: raceSkillId, race: { universeWorld: { universe: { campaignId: membership.campaignId } } } } })
   if (!result.count) throw new Error('Habilidade inata não encontrada')
   revalidatePath('/habilidades')
 }
